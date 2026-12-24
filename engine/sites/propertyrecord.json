@@ -1,7 +1,7 @@
 {
   "id": "propertyrecord",
   "name": "PropertyRecord",
-  "version": 1,
+  "version": 2,
   "start": "https://dashboard.propertyrecord.com/opt-out",
   "hosts": [
     "propertyrecord.com"
@@ -9,6 +9,7 @@
   "submitDoes": "searches for matching records; the customer picks theirs next",
   "after": "choose_record",
   "asks": "opt_out",
+  "email": "support@propertyrecord.com",
   "steps": [
     {
       "op": "fill",

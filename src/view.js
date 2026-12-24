@@ -2,6 +2,7 @@
 // as a short code, and anything private is opened on its own page (src/pages.js).
 import { rateScript } from '../engine/ratings.js'
 import { DAY, HOUR, later } from './time.js'
+import { OBSTACLES } from './obstacles.js'
 import { TASKS } from './tasks.js'
 
 const PRICE = { input: 4 / 1e6, output: 20 / 1e6 } // dollars per token for claude-opus-5-6
@@ -34,7 +35,7 @@ export async function health(ctx) {
 export async function rows(ctx, origin) {
   const { db } = ctx
   const now = ctx.now()
-  const [sites, scripts, runs, requests, counts, events, tasks, captures, evidence, calls, ok] = await Promise.all([
+  const [sites, scripts, runs, requests, counts, events, tasks, captures, evidence, obstacles, calls, ok] = await Promise.all([
     db.all('SELECT * FROM sites ORDER BY name'),
     db.all("SELECT site, version, status, origin, changes, wins, part, created_at, json_extract(body, '$.search') IS NOT NULL AS searchable FROM scripts ORDER BY site, version DESC"),
     db.all("SELECT site, part, rehearsal, status, at FROM runs WHERE at > ? ORDER BY id DESC LIMIT 5000", later(now, -90 * DAY)),
@@ -44,6 +45,7 @@ export async function rows(ctx, origin) {
     db.all('SELECT * FROM tasks WHERE done_at IS NULL ORDER BY id LIMIT 200'),
     db.all('SELECT id, site, request, label, at FROM captures ORDER BY id DESC LIMIT 200'),
     db.all('SELECT id, request, site, at, kind, listing, control FROM evidence ORDER BY id DESC LIMIT 400'),
+    db.all('SELECT site, kind, count(*) AS n, min(at) AS first, max(at) AS last FROM obstacles GROUP BY site, kind ORDER BY n DESC'),
     db.one('SELECT count(*) AS n, coalesce(sum(input_tokens), 0) AS input, coalesce(sum(output_tokens), 0) AS output FROM model_calls WHERE at > ?', later(now, -30 * DAY)),
     health(ctx),
   ])
@@ -86,6 +88,7 @@ export async function rows(ctx, origin) {
     })),
     events: events.map((e) => ({ ...e, id: `e${String(e.id).padStart(9, '0')}`, site: e.site ?? '', request: e.request ?? '' })),
     tasks: tasks.map((t) => ({ id: `t${t.id}`, title: TASKS[t.kind].title, question: Boolean(TASKS[t.kind].question), reason: t.reason, site: t.site, siteName: names[t.site], request: t.request, at: t.created_at, url: `${origin}/task/${t.id}` })),
+    obstacles: obstacles.map((o) => ({ id: `${o.site}:${o.kind}`, site: o.site, title: OBSTACLES[o.kind], times: o.n, first: o.first, last: o.last })),
     captures: captures.map((c) => ({ id: `c${String(c.id).padStart(9, '0')}`, site: c.site, request: c.request ?? '', label: c.label, at: c.at, url: `${origin}/capture/${c.id}` })),
     evidence: evidence.map((e) => ({ id: `v${String(e.id).padStart(9, '0')}`, request: e.request.split(':')[0], round: Number(e.request.split(':')[1]), at: e.at, kind: e.kind, listing: e.listing ?? '', control: e.control ?? '' })),
   }

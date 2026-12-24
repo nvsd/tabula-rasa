@@ -1,14 +1,32 @@
 {
   "id": "whitepages",
   "name": "Whitepages",
-  "version": 1,
+  "version": 2,
   "start": "https://whitepagesprivacy.zendesk.com/hc/en-us/requests/new?ticket_form_id=360002296993",
   "hosts": [
-    "whitepagesprivacy.zendesk.com"
+    "whitepagesprivacy.zendesk.com",
+    "whitepages.com"
   ],
   "submitDoes": "sends the deletion request",
   "after": "sent",
   "asks": "delete",
+  "search": {
+    "url": "https://www.whitepages.com/name/{firstName}-{lastName}/{city}-{state}",
+    "space": "-",
+    "card": [
+      ".speedbump-card, [data-qa-selector='organic-card']"
+    ],
+    "name": ".d-name-wrap, [data-qa-selector='organic-card-person-name']",
+    "link": "a[href^='/name/']",
+    "total": ".found-count",
+    "control": {
+      "firstName": "John",
+      "lastName": "Smith",
+      "city": "Austin",
+      "state": "TX"
+    }
+  },
+  "email": "support@whitepages.com",
   "steps": [
     {
       "op": "fill",

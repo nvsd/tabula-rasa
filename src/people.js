@@ -41,7 +41,7 @@ export async function forget(ctx, id) {
   for (const { file } of files) await ctx.files.delete(file)
   await ctx.db.batch([
     ["UPDATE tasks SET done_at = ?, answer = 'forgotten' WHERE done_at IS NULL AND request IN (SELECT id FROM requests WHERE person = ?)", ctx.now(), id],
-    ["UPDATE requests SET status = 'stopped', sealed_listing = NULL, sealed_candidates = NULL, sealed_confirm = NULL, updated_at = ? WHERE person = ?", ctx.now(), id],
+    ["UPDATE requests SET status = 'stopped', sealed_listing = NULL, sealed_candidates = NULL, sealed_confirm = NULL, sealed_live = NULL, updated_at = ? WHERE person = ?", ctx.now(), id],
     ['DELETE FROM people WHERE id = ?', id],
   ])
   await event(ctx, 'info', 'person_forgotten', 'Deleted a person’s details')

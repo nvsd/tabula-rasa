@@ -2,7 +2,7 @@
 
 Finds a person's listings on people-search sites, sends the opt-out request, and keeps checking until the listing is proven gone.
 
-AI writes and repairs one small script per site. Plain code runs the scripts, so the AI never sees a customer's details.
+AI writes and repairs one small script per site. Plain code runs the scripts, so the AI that repairs them never sees a customer's details.
 
 ## Try it
 
@@ -25,7 +25,22 @@ The demo runs everything on your machine against three pretend sites. One of the
 4. **Recheck** after 3, 14 and 45 days, then every 90. Each check first searches for a name the site always lists. If that fails, "not found" proves nothing. Only a clean check after 45 days counts as gone.
 5. **Send again** if the listing comes back, up to three rounds.
 
-When it cannot finish, it stops and records why: human check, terms, blocked browser, refused because of the state, and so on. It never solves a CAPTCHA, accepts terms or hides that it is a browser.
+At a CAPTCHA the request pauses. When someone on the team says they are ready on the dashboard, the form is filled in again and opens for them in the running browser. They do the check, and the pipeline sends the form. Nobody but the pipeline can press the button.
+
+Where a form cannot be used and the site publishes an address for privacy requests, the request can go by email instead. This is off until `SEND_EMAIL` is `on`.
+
+When it cannot finish, it stops and records why: terms, blocked browser, refused because of the state, and so on. Everything a site puts in the way is kept in a dated list, which the site's page on the dashboard links to. The pipeline never accepts terms or hides that it is a browser.
+
+## Changing the agents
+
+`src/agents.js` lists who can do each step that plain code does not. Add yours there and set its name in `wrangler.jsonc`.
+
+| Setting | Does | Choices now | Sees |
+| --- | --- | --- | --- |
+| `REPAIR_AGENT` | Repairs and writes scripts | `claude`, `none` (match by label only) | Made-up details only |
+| `CAPTCHA_AGENT` | Finishes a check meant for people | `person` | The filled-in form, so the customer's details |
+
+The CAPTCHA agent gets the page and has ten minutes. Its word is not enough: the page itself has to report the check as done. If it fails, the request waits for a person.
 
 ## How it repairs itself
 
@@ -72,6 +87,8 @@ Keep a copy of `MASTER_KEY` somewhere else. Without it, nobody can read any cust
 
 As soon as this is deployed, it starts the daily rehearsals on the real sites. It sends requests once you add a person.
 
+To send requests by email, also set up the domain in Cloudflare Email Sending and set `SEND_EMAIL` to `on`.
+
 To receive the sites' emails, set `MAIL_DOMAIN` in `wrangler.jsonc` and point a catch-all address for that domain at this Worker in Cloudflare Email Routing. To watch it from outside, point an uptime monitor at `/healthz`.
 
 ## Privacy
@@ -83,7 +100,9 @@ To receive the sites' emails, set `MAIL_DOMAIN` in `wrangler.jsonc` and point a 
 
 ## Not done yet
 
-- None of the 10 real sites has a search address yet, so their listings have to be looked up by hand, and removals there cannot be proven.
+- Two of the 10 real sites, Whitepages and CheckPeople, can be searched. On the other eight, listings have to be looked up by hand, and removals cannot be proven.
+- Whitepages shows only the first 25 people with a name in a town. When there are more, someone has to look.
+- The link into the running browser and sending email have not been tried on Cloudflare.
 - No request has been sent to a real site.
 - Emailed codes and "pick your record" pages stop the request.
 - The legal rules in `engine/laws/` are working notes, not checked by a lawyer.

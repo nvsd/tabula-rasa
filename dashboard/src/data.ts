@@ -17,6 +17,7 @@ export const data = defineSync({
     }, { indexes: { bySite: ["site"] } }),
     events: collection("events", { at: text(), level: text(), kind: text(), site: text(), request: text(), text: text() }, { indexes: { bySite: ["site"], byRequest: ["request"] } }),
     tasks: collection("tasks", { title: text(), question: flag(), reason: text(), site: text(), siteName: text(), request: text(), at: text(), url: text() }, { indexes: { byRequest: ["request"] } }),
+    obstacles: collection("obstacles", { site: text(), title: text(), times: number(), first: text(), last: text() }, { indexes: { bySite: ["site"] } }),
     captures: collection("captures", { site: text(), request: text(), label: text(), at: text(), url: text() }, { indexes: { bySite: ["site"], byRequest: ["request"] } }),
     evidence: collection("evidence", { request: text(), round: number(), at: text(), kind: text(), listing: text(), control: text() }, { indexes: { byRequest: ["request"] } }),
   },

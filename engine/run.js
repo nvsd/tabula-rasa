@@ -28,17 +28,26 @@ export async function runScript(page, script, data, { accepted = [], html, settl
   return inPage(page, 'run', script, data, accepted)
 }
 
-// Looks one person up on the broker's public search. "records" are the results that carry their name.
-export async function lookUp(page, script, who, { settle = 3000, card = script.search.card } = {}) {
-  const { url, space = '%20' } = script.search
-  const address = url.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(who[k] ?? '').replaceAll('%20', space))
-  const response = await page.goto(address, { waitUntil: 'domcontentloaded', timeout: 45000 })
-  await page.waitForTimeout(settle)
-  if ([403, 429, 503].includes(response?.status())) return { status: 'blocked', reason: `the site answered ${response.status()}` }
-  if (!onSite(script, page.url())) return { status: 'broken', reason: `moved to ${new URL(page.url()).hostname}` }
-  if (response?.status() >= 500) return { status: 'broken', reason: `the site answered ${response.status()}` }
-  const records = await inPage(page, 'records', card, who)
-  return records.blocked ? { status: 'blocked', reason: records.blocked } : { status: 'ready', records }
+// Looks one person up on the broker's public search. "records" are the results that carry their name. "complete" is
+// false when the site has more results than were read, and then a missing name proves nothing.
+export async function lookUp(page, script, who, { settle = 3000, card = script.search.card, pages = 10 } = {}) {
+  const { url, space = '%20', name, link = 'a[href]', next, total } = script.search
+  let address = url.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(who[k] ?? '').replaceAll('%20', space))
+  const records = []
+  let seen = 0
+  for (let n = 1; ; n++) {
+    const response = await page.goto(address, { waitUntil: 'domcontentloaded', timeout: 45000 })
+    await page.waitForTimeout(settle)
+    if ([403, 429, 503].includes(response?.status())) return { status: 'blocked', reason: `the site answered ${response.status()}` }
+    if (!onSite(script, page.url())) return { status: 'broken', reason: `moved to ${new URL(page.url()).hostname}` }
+    if (response?.status() >= 500) return { status: 'broken', reason: `the site answered ${response.status()}` }
+    const got = await inPage(page, 'results', { card, name, link, next, total, page: n }, who)
+    if (got.blocked) return { status: 'blocked', reason: got.blocked }
+    records.push(...got.records)
+    seen += got.cards
+    if (!got.next || n >= pages || !onSite(script, got.next)) return { status: 'ready', records, complete: !got.next && seen >= got.total }
+    address = got.next
+  }
 }
 
 // Tries to repair a broken script against a saved page, or the live one when there is no html.

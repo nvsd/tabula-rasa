@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { openBrowser } from '../dev/browser.js'
+import { person } from '../src/agents/person.js'
 import { tick, work } from '../src/tick.js'
 import { seedSites } from '../src/scripts.js'
 import { later } from '../src/time.js'
@@ -23,12 +24,12 @@ export function openDb(file = ':memory:') {
   return db
 }
 
-export async function makePipeline({ sites, model = null, config = {}, start = '2026-09-01T12:00:00.000Z' }) {
+export async function makePipeline({ sites, model = null, sendEmail = null, config = {}, start = '2026-09-01T12:00:00.000Z' }) {
   const browser = await openBrowser()
   const files = new Map()
   let clock = start
   const ctx = {
-    db: openDb(), model, now: () => clock,
+    db: openDb(), model, sendEmail, captchaAgent: person, now: () => clock,
     config: { masterKey: Buffer.alloc(32, 7), adminPassword: 'a long test password', settle: 60, quiet: true, mailDomain: null, alertWebhook: null, ...config },
     files: { put: async (k, v) => { files.set(k, v) }, get: async (k) => files.get(k), delete: async (k) => { files.delete(k) }, all: files },
     // Each job gets its own profile, and closing it leaves the shared browser running

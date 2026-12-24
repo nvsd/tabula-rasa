@@ -1,7 +1,7 @@
 {
   "id": "checkpeople",
   "name": "CheckPeople",
-  "version": 1,
+  "version": 2,
   "start": "https://checkpeople.com/opt-out",
   "hosts": [
     "checkpeople.com"
@@ -17,6 +17,23 @@
       "note": "Section 17: binding arbitration, claims limited to one person, no class actions"
     }
   ],
+  "search": {
+    "url": "https://checkpeople.com/name/{firstName}-{lastName}/in-{state}/{city}",
+    "space": "-",
+    "card": [
+      ".person"
+    ],
+    "name": ".person__header",
+    "link": "a[href^='/name/']",
+    "next": ".tz-paginate__link",
+    "control": {
+      "firstName": "John",
+      "lastName": "Smith",
+      "city": "Austin",
+      "state": "TX"
+    }
+  },
+  "email": "support@checkpeople.com",
   "steps": [
     {
       "op": "fill",

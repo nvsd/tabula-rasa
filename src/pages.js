@@ -3,9 +3,10 @@
 import { PERMISSION, STATE_NAMES, addPerson, forget } from './people.js'
 import { TASKS, answerTask } from './tasks.js'
 import { open } from './vault.js'
+import { STATUS } from './view.js'
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
-const LABELS = { sent: 'It was finished another way', retry: 'Try again', stop: 'Leave this site alone', none: 'None of these, not listed', wait: 'No answer needed, keep going', listing: 'Use this listing', pick: 'Use the chosen listing' }
+const LABELS = { ready: 'I’m ready, open the form', sent: 'It was finished another way', retry: 'Try again', stop: 'Leave this site alone', none: 'None of these, not listed', wait: 'No answer needed, keep going', listing: 'Use this listing', pick: 'Use the chosen listing' }
 
 const page = (title, body, status = 200) => new Response(`<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(title)}</title>
 <style>
@@ -57,8 +58,28 @@ ${answers.map((a) => `<button name="answer" value="${a}">${LABELS[a]}</button>`)
 }
 
 export async function saveTask(ctx, id, form) {
+  const { request } = await ctx.db.one('SELECT request FROM tasks WHERE id = ?', id) ?? {}
   await answerTask(ctx, id, form.get('answer'), form.get('value'))
-  return back()
+  if (form.get('answer') !== 'ready') return back()
+  await ctx.wake?.()
+  return new Response(null, { status: 303, headers: { location: `/help/${request}` } })
+}
+
+// What someone doing a human check looks at. It reloads itself until the request has moved on.
+export async function helpPage(ctx, id) {
+  const r = await ctx.db.one('SELECT r.*, s.name FROM requests r JOIN sites s ON s.id = r.site WHERE r.id = ?', id)
+  if (!r?.person) return errorPage('That request is not here.', 404)
+  const title = `Human check: ${r.name}`, reload = '<meta http-equiv="refresh" content="3">', home = '<p><a href="/">Back to the dashboard</a></p>'
+  if (r.sealed_live) {
+    const person = await ctx.db.one('SELECT * FROM people WHERE id = ?', r.person)
+    const link = open(ctx.config.masterKey, person, r.sealed_live)
+    return page(title, `${reload}<p>The form is filled in. Open it, do the check, and leave the rest alone. The pipeline sends the form by itself once the check is done.</p>
+<p><a href="${esc(link)}" target="_blank" rel="noreferrer">Open the form</a></p><p>You have about 8 minutes. Do not share this link: anyone who has it can use that browser.</p>`)
+  }
+  if (r.status === 'ready' && r.helper_until > ctx.now()) return page(title, `${reload}<p>Filling in the form. This usually takes less than a minute.</p>`)
+  if (['ready', 'submitting'].includes(r.status)) return page(title, `${reload}<p>${esc(STATUS[r.status])}.</p>`)
+  const task = await ctx.db.one('SELECT id, reason FROM tasks WHERE request = ? AND done_at IS NULL', id)
+  return page(title, task ? `<p>${esc(task.reason)}.</p><p><a href="/task/${task.id}">Open the question again</a></p>${home}` : `<p>Done. ${esc(STATUS[r.status])}.</p>${home}`)
 }
 
 export const forgetPage = (id) => page('Delete everything about this person?', `<p>Their details, pictures and emails are deleted, and open requests stop. This cannot be undone. Requests already sent stay in the dated record without a name.</p>

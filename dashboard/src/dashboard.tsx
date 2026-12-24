@@ -91,6 +91,10 @@ export const Dashboard = feature("dashboard", {
             </Stack>
           ))}
         </Stack></Surface></Section>
+        {db.obstacles.by("bySite", x.id).length > 0 && <Section title="What the site puts in the way">
+          <Surface label="What the site puts in the way"><Stack>{db.obstacles.by("bySite", x.id).map((o) => <FieldRow key={o.id} label={o.title} value={`${o.times} ${o.times === 1 ? "time" : "times"}, last ${when(o.last)}`} />)}</Stack></Surface>
+          <Link label="Download the dated list for all sites" href={`${now.origin}/obstacles.csv`} />
+        </Section>}
         <Section title="What happened"><EventList label="What happened" events={newest(db.events.by("bySite", x.id)).slice(0, 40)} /></Section>
         <Section title="Pictures"><Pictures captures={newest(db.captures.by("bySite", x.id)).slice(0, 12)} /></Section>
       </Stack>

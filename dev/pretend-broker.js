@@ -13,7 +13,7 @@ export async function pretendBroker(id = 'pretend', { port = 0 } = {}) {
     form: 'plain',     // plain | renamed | unlabelled | extra | terms | captcha
     cards: 'result',   // class name of one search result
     answer: 'thanks',  // thanks | silent | error | state | hang
-    blocked: false, removes: true, searchDown: false,
+    blocked: false, removes: true, searchDown: false, perPage: 100, showsPages: true,
   }
   const html = (body, title = 'Pretend People Search') => `<!DOCTYPE html><title>${title}</title><body style="font-family:sans-serif;max-width:40rem;margin:2rem auto"><h1>Pretend People Search</h1>${body}</body>`
   const form = () => {
@@ -23,7 +23,7 @@ export async function pretendBroker(id = 'pretend', { port = 0 } = {}) {
 ${label(n[0], 'Full name')}<br><input id="${n[0]}" name="${n[0]}" required><br>${label(n[1], 'Email address')}<br><input id="${n[1]}" name="${n[1]}" type="email" required><br>
 ${label(n[2], 'Listing address')}<br><input id="${n[2]}" name="${n[2]}" required><br>
 ${site.form === 'extra' ? '<label for="ph">Phone number</label><br><input id="ph" name="phone" required><br>' : ''}
-${site.form === 'captcha' ? '<div class="g-recaptcha">I am not a robot</div>' : ''}
+${site.form === 'captcha' ? '<div class="g-recaptcha"><input type="hidden" name="g-recaptcha-response"><button type="button" id="human" onclick="this.previousSibling.value=\'yes\'">I am a person</button></div>' : ''}
 ${site.form === 'terms' ? '<label><input type="checkbox" required> I agree to the terms and to binding arbitration</label><br>' : ''}
 <button id="${n[3]}">Send my request</button></form>`)
   }
@@ -35,8 +35,10 @@ ${site.form === 'terms' ? '<label><input type="checkbox" required> I agree to th
     if (url.pathname === '/search') {
       if (site.searchDown) return reply(html('<p>No results</p>'))
       const name = url.searchParams.get('name').toLowerCase()
-      const hits = site.people.filter((p) => p.name.toLowerCase() === name)
-      return reply(html(hits.map((p) => `<div class="${site.cards}"><h3><a href="/person/${p.id}">${p.name}</a></h3><p>Age ${p.age}</p><p>${p.city}, ${p.state}</p></div>`).join('') || '<p>No results</p>'))
+      const hits = site.people.filter((p) => [p.name, p.relative].some((n) => n?.toLowerCase() === name))
+      const at = Number(url.searchParams.get('page') ?? 1), pages = Math.ceil(hits.length / site.perPage)
+      const more = `<p><span class="total">${hits.length} people found</span> ${site.showsPages ? Array.from({ length: pages }, (_, i) => `<a class="page" href="/search?name=${encodeURIComponent(name)}&page=${i + 1}">${i + 1}</a>`).join(' ') : ''}</p>`
+      return reply(html(more + hits.slice((at - 1) * site.perPage, at * site.perPage).map((p) => `<div class="${site.cards}"><h3><a href="/person/${p.id}">${p.name}</a></h3><p>Age ${p.age}</p><p>${p.city}, ${p.state}</p>${p.relative ? `<p>Related to ${p.relative}</p>` : ''}</div>`).join('')))
     }
     if (url.pathname === '/confirm') { site.confirmed = url.searchParams.get('k'); return reply(html('<p>Thank you, your request has been received.</p>')) }
     if (url.pathname !== '/optout') return reply(html('<p>Nothing here</p>'), 404)
@@ -46,6 +48,7 @@ ${site.form === 'terms' ? '<label><input type="checkbox" required> I agree to th
     req.on('end', () => {
       const given = Object.fromEntries(new URLSearchParams(body))
       site.sent.push(given)
+      if (site.form === 'captcha' && !given['g-recaptcha-response']) return reply(form().replace('<form', '<p role="alert">Show us you are a person</p><form'))
       if (site.answer === 'hang') return // takes the request and never answers
       if (site.answer === 'error') return reply(form().replace('<form', '<p role="alert">Something is wrong with your request</p><form'))
       if (site.answer === 'state') return reply(html('<p>Opt-out requests are only available to residents of California, Texas and Virginia.</p>'))
@@ -57,7 +60,7 @@ ${site.form === 'terms' ? '<label><input type="checkbox" required> I agree to th
   const origin = `http://localhost:${server.address().port}`
   const script = {
     id, name: `Pretend ${id}`, version: 1, start: `${origin}/optout`, hosts: ['localhost'], submitDoes: 'sends the request', after: 'sent', asks: 'opt_out',
-    search: { url: `${origin}/search?name={firstName}+{lastName}`, card: ['.result'], control: { firstName: 'John', lastName: 'Smith', city: 'Austin', state: 'TX' } },
+    search: { url: `${origin}/search?name={firstName}+{lastName}`, card: ['.result'], name: 'h3', link: 'h3 a', next: '.page', total: '.total', control: { firstName: 'John', lastName: 'Smith', city: 'Austin', state: 'TX' } },
     steps: [
       { op: 'fill', find: ['#full_name'], means: 'full name', field: 'fullName' },
       { op: 'fill', find: ['#email'], means: 'email address', field: 'email' },

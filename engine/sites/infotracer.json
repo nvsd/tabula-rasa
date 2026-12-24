@@ -1,7 +1,7 @@
 {
   "id": "infotracer",
   "name": "InfoTracer",
-  "version": 1,
+  "version": 2,
   "start": "https://members.infotracer.com/removeMyData",
   "hosts": [
     "infotracer.com"
@@ -9,6 +9,7 @@
   "submitDoes": "searches for matching records; the customer picks theirs next",
   "after": "choose_record",
   "asks": "opt_out",
+  "email": "privacy@infotracer.com",
   "steps": [
     {
       "op": "fill",

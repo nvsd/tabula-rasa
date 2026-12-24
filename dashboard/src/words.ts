@@ -9,7 +9,7 @@ export function when(iso: string): string {
 
 const EVIDENCE: Record<string, string> = {
   started: "Request started", submitted: "Sent, confirmed by the site", maybe_submitted: "Sent, not confirmed by the site",
-  sent_by_person: "Finished another way", refused_state: "Refused because of the state",
+  sent_by_person: "Finished another way", emailed: "Emailed to the site", refused_state: "Refused because of the state",
 };
 export function proofLine(e: { kind: string; listing: string }): string {
   if (e.kind !== "check") return EVIDENCE[e.kind] ?? e.kind;

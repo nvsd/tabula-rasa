@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { pretendBroker } from '../dev/pretend-broker.js'
 import { PERMISSION, addPerson } from '../src/people.js'
+import { seal } from '../src/vault.js'
 import { answer } from '../src/web.js'
 import { makePipeline } from './setup.js'
 
@@ -48,6 +49,17 @@ test('the web side: signing in, the dashboard’s data and actions, and private 
   assert.equal((await ask(`/task/${task.id}`, { form: { answer: 'pick', value: '1' } })).status, 303)
   assert.equal((await p.request('pretend')).status, 'ready')
   assert.match(await (await ask(`/capture/${(await p.db.one('SELECT id FROM captures')).id}`)).text(), /data:image\/jpeg/)
+  await p.ctx.db.run("INSERT INTO obstacles (site, kind, about, reason, at) VALUES ('pretend', 'captcha', 'r1:1', '=1+1', 'now')")
+  assert.match(await (await ask('/obstacles.csv')).text(), /"A check meant for people","'=1\+1","r1:1"/)
+
+  // Someone doing a human check: say so, wait for the form, then get the link
+  await p.db.run("UPDATE requests SET status = 'needs_person'")
+  const { id: request } = await p.request('pretend')
+  const check = await p.db.one("INSERT INTO tasks (request, site, kind, reason, created_at) VALUES (?, 'pretend', 'captcha', 'why', 'now') RETURNING id", request)
+  assert.equal((await ask(`/task/${check.id}`, { form: { answer: 'ready' } })).headers.get('location'), `/help/${request}`)
+  assert.match(await (await ask(`/help/${request}`)).text(), /Filling in the form/)
+  await p.db.run('UPDATE requests SET sealed_live = ?', seal(p.ctx.config.masterKey, await p.db.one('SELECT * FROM people'), 'https://live.example/x'))
+  assert.match(await (await ask(`/help/${request}`)).text(), /href="https:..live.example.x"/)
   const person = (await p.db.one('SELECT id FROM people')).id
   assert.match(await (await ask(`/people/${person}/forget`, { form: {} })).text(), /cannot be undone/)
   assert.ok(await p.db.one('SELECT 1 FROM people'))

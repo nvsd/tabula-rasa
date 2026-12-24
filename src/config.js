@@ -10,6 +10,9 @@ export function loadConfig(env) {
     browsers: Number(env.BROWSERS ?? 3),             // open at once. Keep in step with max_concurrency in wrangler.jsonc
     mailDomain: env.MAIL_DOMAIN || null,             // brokers write to <request id>@this
     alertWebhook: env.ALERT_WEBHOOK || null,         // Slack, Discord or anything that takes {"text": ...}
+    sendEmail: env.SEND_EMAIL === 'on',              // write to brokers whose form cannot be used
+    captchaAgent: env.CAPTCHA_AGENT || 'person',     // names from src/agents.js
+    repairAgent: env.REPAIR_AGENT || 'claude',
     model: env.MODEL || 'claude-opus-5-6',
     modelKey: env.ANTHROPIC_API_KEY || null,         // without it, repairs use label matching only
     modelCallsPerDay: Number(env.MODEL_CALLS_PER_DAY ?? 100),

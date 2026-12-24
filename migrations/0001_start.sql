@@ -52,6 +52,9 @@ CREATE TABLE requests (
   sealed_candidates TEXT,
   sealed_confirm TEXT,               -- emailed link waiting to be opened
   submitting_at TEXT,
+  route TEXT NOT NULL DEFAULT 'form' CHECK (route IN ('form', 'email')), -- how this round was sent
+  helper_until TEXT,                 -- someone is ready to do a human check until then
+  sealed_live TEXT,                  -- link to the running browser while they do it
   submitted_at TEXT,
   next_at TEXT,                      -- next check, or next search when nothing was listed
   law TEXT,
@@ -104,6 +107,17 @@ CREATE TABLE tasks (
   answer TEXT
 );
 CREATE UNIQUE INDEX tasks_one_open ON tasks (request) WHERE done_at IS NULL;
+
+-- What sites put in the way. Has no link to a person, only the request's code.
+CREATE TABLE obstacles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  site TEXT NOT NULL REFERENCES sites(id),
+  kind TEXT NOT NULL,
+  about TEXT NOT NULL,               -- request id and cycle, or the day
+  reason TEXT NOT NULL,
+  at TEXT NOT NULL,
+  UNIQUE (site, kind, about)
+);
 
 -- What happened, in order. Never holds a personal detail.
 CREATE TABLE events (
@@ -161,7 +175,7 @@ CREATE TABLE evidence (
   request TEXT NOT NULL,             -- request id and cycle, such as r1f0a:1
   site TEXT NOT NULL,
   at TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('started', 'submitted', 'maybe_submitted', 'sent_by_person', 'refused_state', 'check')),
+  kind TEXT NOT NULL CHECK (kind IN ('started', 'submitted', 'maybe_submitted', 'sent_by_person', 'emailed', 'refused_state', 'check')),
   listing TEXT CHECK (listing IN ('found', 'not_found', 'error')),
   control TEXT CHECK (control IN ('found', 'not_found')),
   file TEXT,

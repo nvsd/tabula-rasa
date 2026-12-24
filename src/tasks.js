@@ -1,6 +1,8 @@
 // Where the pipeline stops, and what each answer does.
 import { event } from './events.js'
-import { keyOf, listed, load, sent, update } from './stages.js'
+import { noteObstacle } from './obstacles.js'
+import { idOf, keyOf, listed, load, sent, update } from './stages.js'
+import { later } from './time.js'
 import { open } from './vault.js'
 
 // Questions wait for an answer. Everything else is a result: the pipeline could not finish and says why. Nobody is
@@ -10,7 +12,7 @@ export const TASKS = {
   find_listing: { title: 'Find the listing', question: true, answers: ['listing', 'none', 'stop'] },
   choose_match: { title: 'Pick the right listing', question: true, answers: ['pick', 'none', 'stop'] },
   read_email: { title: 'Read the site’s email', question: true, answers: ['wait', 'sent', 'retry', 'stop'] },
-  captcha: { title: 'Stopped: human check', answers: RESULT },
+  captcha: { title: 'Human check', question: true, answers: ['ready', 'sent', 'stop'] },
   terms: { title: 'Stopped: the site’s terms', answers: RESULT },
   photo_id: { title: 'Stopped: asks for ID', answers: RESULT },
   blocked: { title: 'Stopped: browser blocked', answers: RESULT },
@@ -24,6 +26,7 @@ export const TASKS = {
 }
 
 export async function needPerson(ctx, r, kind, reason) {
+  await noteObstacle(ctx, r.site, kind, keyOf(r), reason)
   await update(ctx, r, { status: 'needs_person', submitting_at: null, ...(!TASKS[kind].question && { proof: kind }) })
   await ctx.db.run('INSERT INTO tasks (request, site, kind, reason, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', r.id, r.site, kind, reason, ctx.now())
   await event(ctx, 'warn', TASKS[kind].question ? 'question' : 'could_not_finish', `${TASKS[kind].title}. ${reason}`, { site: r.site, request: r.id, task: kind })
@@ -37,8 +40,9 @@ export async function answerTask(ctx, id, answer, value) {
   if (!it) throw new Error('that request has moved on')
   let picked
   if (answer === 'pick') {
-    picked = open(ctx.config.masterKey, it.person, it.r.sealed_candidates)?.[Number(value)]
-    if (!picked) throw new Error('choose one of the listings')
+    const all = open(ctx.config.masterKey, it.person, it.r.sealed_candidates) ?? []
+    if (!all[Number(value)]) throw new Error('choose one of the listings')
+    picked = { ...all[Number(value)], others: all.filter((_, i) => i !== Number(value)).map(idOf) }
   }
   if (answer === 'listing') {
     if (!/^https:\/\/\S+$/.test(value ?? '')) throw new Error('enter the full address of the listing, starting with https://')
@@ -47,6 +51,8 @@ export async function answerTask(ctx, id, answer, value) {
   if (!await ctx.db.run('UPDATE tasks SET done_at = ?, answer = ? WHERE id = ? AND done_at IS NULL', ctx.now(), answer, id)) return
   await event(ctx, 'info', 'task_done', `${TASKS[task.kind].title}: ${answer}`, { site: task.site, request: task.request })
   if (picked) return listed(ctx, it, picked, 'A person picked the listing')
+  // The form is filled in again for them, because a browser cannot be kept open for hours
+  if (answer === 'ready') return update(ctx, it.r, { status: 'ready', helper_until: later(ctx.now(), 15 * 60000) })
   if (answer === 'sent') return sent(ctx, it, 'sent_by_person')
   if (answer === 'wait') return update(ctx, it.r, { status: it.r.submitted_at ? 'watching' : 'waiting_email' })
   if (answer === 'retry') {

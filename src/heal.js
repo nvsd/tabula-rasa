@@ -23,7 +23,7 @@ export async function probe(ctx, site) {
     await unblocked(ctx, site)
     if (!await sameTerms(ctx, script, out.terms)) return
     if (!script.body.search) return clean(ctx, site)
-    const found = await lookUp(page, script.body, script.body.search.control, { settle: ctx.config.settle })
+    const found = await lookUp(page, script.body, script.body.search.control, { settle: ctx.config.settle, pages: 1 })
     const lost = found.status === 'ready' && !found.records.length
     const status = lost ? 'broken' : found.status
     const reason = lost ? 'the search no longer finds a name it always lists' : found.reason
@@ -122,7 +122,7 @@ async function modelFailed(ctx, site, error) {
 
 async function healSearch(ctx, page, script) {
   const { control } = script.body.search
-  const look = (who, card) => lookUp(page, script.body, who, { settle: ctx.config.settle, card })
+  const look = (who, card) => lookUp(page, script.body, who, { settle: ctx.config.settle, card, pages: 1 })
   const first = await look(control)
   if (first.status === 'blocked') { await hold(ctx, script.site, first.reason); return 'blocked' }
   if (first.records?.length) return 'it was a passing problem'

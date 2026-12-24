@@ -2,6 +2,7 @@
 import { SITES } from '../engine/sites.js'
 import { problems } from '../engine/check.js'
 import { event } from './events.js'
+import { noteObstacle } from './obstacles.js'
 import { HOUR, later } from './time.js'
 
 export const TRIAL_WINS = 3
@@ -119,6 +120,7 @@ export async function sameTerms(ctx, script, terms) {
 const HOLDS = [1, 6, 24, 72, 168]
 export async function hold(ctx, site, reason) {
   const { blocks } = await ctx.db.one('UPDATE sites SET blocks = blocks + 1 WHERE id = ? RETURNING blocks', site)
+  await noteObstacle(ctx, site, 'blocked', ctx.now().slice(0, 10), reason)
   const hours = HOLDS[Math.min(blocks, HOLDS.length) - 1]
   await ctx.db.run('UPDATE sites SET hold_until = ? WHERE id = ?', later(ctx.now(), hours * HOUR), site)
   await event(ctx, blocks === 3 ? 'alert' : 'warn', 'blocked', `The site blocked us (${reason}). Waiting ${hours} hours before trying again`, { site, blocks })

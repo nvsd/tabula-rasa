@@ -1,9 +1,9 @@
 // The Cloudflare side: a schedule every minute, a queue that does the browser work, incoming email and the web pages.
 import { launch } from '@cloudflare/playwright'
+import { pick } from './agents.js'
 import { loadConfig } from './config.js'
 import { receive } from './mail.js'
-import { makeModel } from './model.js'
-import { waiting } from './queue.js'
+import { plan, waiting } from './queue.js'
 import { tick, work } from './tick.js'
 import { answer } from './web.js'
 
@@ -24,11 +24,19 @@ function context(env) {
   return {
     config, db, now,
     sites: env.DEMO_SITES ? JSON.parse(env.DEMO_SITES) : undefined, // only the demo sets this
-    model: makeModel({ config, db, now }),
+    model: pick('repair', config.repairAgent)({ config, db, now }),
+    captchaAgent: pick('captcha', config.captchaAgent),
+    sendEmail: env.EMAIL && ((message) => env.EMAIL.send(message)),
     files: { put: (name, text) => env.FILES.put(name, text), get: async (name) => (await env.FILES.get(name))?.text(), delete: (name) => env.FILES.delete(name) },
     // To use another browser provider, return its Playwright browser here. Session recording stays off: recordings
     // keep everything typed into a form.
-    browser: { open: () => launch(env.BROWSER) },
+    browser: {
+      open: () => launch(env.BROWSER),
+      async liveView(page) {
+        const cdp = await page.context().newCDPSession(page)
+        return (await cdp.send('Cloudflare.getLiveView', { mode: 'tab', expiresInMs: 10 * 60000 })).devtoolsFrontendUrl
+      },
+    },
   }
 }
 
@@ -54,6 +62,8 @@ export default {
     if (!known) message.setReject('No such address')
   },
   async fetch(request, env) {
-    return answer(request, context(env), (r) => env.ASSETS.fetch(r))
+    const ctx = context(env)
+    ctx.wake = async () => { await plan(ctx); await wake(ctx, env, 1) }
+    return answer(request, ctx, (r) => env.ASSETS.fetch(r))
   },
 }

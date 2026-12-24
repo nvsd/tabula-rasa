@@ -15,13 +15,16 @@ export const onSite = (script, address) => {
   } catch { return false }
 }
 
-// search: { url, card, control, space }. "card" finds one result, "control" is a common name the site always lists,
-// and "space" joins words in the address, as in /new-york
+// search: { url, card, control, space, name, link, next, total }. "card" finds one result, "control" is a common name the site always
+// lists, and "space" joins words in the address, as in /new-york. "name" finds the person's own name inside a result, "link"
+// the link to their listing, "next" finds the links to further pages, and "total"
+// the place where the site says how many results there are. Without them the first page is taken to be everything.
 function searchProblems({ id, hosts, search }) {
   const out = []
   if (!hosts || !onSite({ hosts }, search.url?.replace(/\{\w+\}/g, 'x'))) out.push(`${id}: search address is outside the allowed sites`)
   for (const [, k] of (search.url ?? '').matchAll(/\{(\w+)\}/g)) if (!FIELDS.includes(k)) out.push(`${id}: search asks for a detail that is not allowed: ${k}`)
   if (!Array.isArray(search.card) || !search.card.length || search.card.some((f) => typeof f !== 'string')) out.push(`${id}: search needs a selector for one result`)
+  for (const k of ['name', 'link', 'next', 'total']) if (search[k] !== undefined && typeof search[k] !== 'string') out.push(`${id}: search "${k}" must be a selector`)
   if (search.space !== undefined && !['-', '+', '_'].includes(search.space)) out.push(`${id}: search may only join words with - + or _`)
   if (!['firstName', 'lastName', 'city', 'state'].every((k) => search.control?.[k])) out.push(`${id}: search needs a control name, city and state`)
   return out
@@ -39,6 +42,7 @@ export function problems(script) {
   if (!script.hosts?.some((h) => host === h || host.endsWith(`.${h}`))) say(`start address is outside the allowed sites: ${host}`)
   if (!AFTER.includes(script.after)) say(`"after" must be one of ${AFTER.join(', ')}`)
   if (!ASKS.includes(script.asks)) say(`"asks" must be one of ${ASKS.join(', ')}`)
+  if (script.email !== undefined && !/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(script.email)) say('"email" must be one address')
   if (script.search) out.push(...searchProblems(script))
   if (!Array.isArray(script.steps) || !script.steps.length) return [...out, `${script.id}: no steps`]
   for (const [i, s] of script.steps.entries()) {

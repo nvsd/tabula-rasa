@@ -199,7 +199,7 @@ export function pageEngine() {
   const named = (text, who) => has(text, who.firstName) && has(text, who.lastName)
 
   // Results that carry this person's name. "strong" means the city and state fit too, and any age shown is close.
-  const records = (card, who) => {
+  const results = ({ card, name, link, next, total, page }, who) => {
     const why = blocked()
     if (why) return { blocked: why }
     let cards = []
@@ -207,14 +207,20 @@ export function pageEngine() {
       try { cards = [...document.querySelectorAll(s)] } catch { continue }
       if (cards.length) break
     }
-    return cards.filter((el) => named(el.textContent, who)).map((el) => {
+    // Cards also name relatives, so where the script says which part is the person's own name, only that counts
+    const own = (el) => name ? el.querySelector(name)?.textContent : el.textContent
+    const records = cards.filter((el) => named(own(el), who)).map((el) => {
       const text = clean(el.innerText)
-      const place = has(text, who.city) && (has(text, who.state) || has(text, who.stateName ?? who.state))
+      const sameState = has(text, who.state) || has(text, who.stateName ?? who.state)
       const age = Number(text.match(/\bage[d:]?\s*(\d{2,3})\b/i)?.[1]) || null
       const ageFits = age && who.age ? Math.abs(age - who.age) <= 1 : null
-      const link = el.matches('a[href]') ? el : el.querySelector('a[href]')
-      return { text: text.slice(0, 300), url: link?.href ?? null, strong: place && ageFits !== false, ageFits, sameState: has(text, who.state) || has(text, who.stateName ?? who.state) }
+      const to = el.matches(link) ? el : el.querySelector(link)
+      return { text: text.slice(0, 300), url: to?.href ?? null, strong: has(text, who.city) && sameState && ageFits !== false, ageFits, sameState, sameStreet: Boolean(who.street) && has(text, who.street) }
     })
+    // Page links are numbered, so the next one is the one that says the next number
+    const onward = next && [...document.querySelectorAll(next)].find((a) => a.href && clean(a.textContent) === String(page + 1))
+    const said = total && document.querySelector(total)?.textContent.match(/\d[\d,]*/)?.[0].replaceAll(',', '')
+    return { records, cards: cards.length, next: onward?.href ?? null, total: Number(said) || 0 }
   }
 
   // Works out what one result looks like from where a known name appears on the page
@@ -231,6 +237,20 @@ export function pageEngine() {
       }
     }
     return [...tally].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+  }
+
+  // While someone else has the page, the button does nothing, so only src/submit.js can ever press it
+  const held = (e) => { if (e.type === 'submit' || window.__held.some((s) => e.target.closest?.(s))) { e.preventDefault(); e.stopImmediatePropagation() } }
+  const hold = (selector) => {
+    window.__held = [selector]
+    window.__holding = held
+    for (const type of ['click', 'submit']) window.addEventListener(type, held, true)
+    window.__submit = HTMLFormElement.prototype.submit
+    HTMLFormElement.prototype.submit = () => {} // some checks send the form themselves once they are done
+  }
+  const release = () => {
+    for (const type of ['click', 'submit']) window.removeEventListener(type, window.__holding, true)
+    HTMLFormElement.prototype.submit = window.__submit
   }
 
   // Asked before the click, so a detail the page itself rejects never counts as sent
@@ -266,5 +286,5 @@ export function pageEngine() {
     while (walker.nextNode()) walker.currentNode.data = walker.currentNode.data.replace(any, (t) => '█'.repeat(t.length))
   }
 
-  return { run, suggest, snapshot, terms, captcha, blocked, finds, distinct, records, suggestCard, refused, said, outcome, mask }
+  return { run, suggest, snapshot, terms, captcha, blocked, finds, distinct, results, hold, release, suggestCard, refused, said, outcome, mask }
 }

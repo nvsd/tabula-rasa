@@ -1,6 +1,7 @@
 import test, { afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { pretendBroker } from '../dev/pretend-broker.js'
+import { pick } from '../src/agents.js'
 import { broken, head } from '../src/evidence.js'
 import { receive } from '../src/mail.js'
 import { PERMISSION, addPerson, forget } from '../src/people.js'
@@ -51,6 +52,13 @@ test('nothing is sent for someone who is not listed, and the site is searched ag
   assert.equal(site.sent.length, 1)
 })
 
+test('someone who only has them as a relative is not a match', async () => {
+  const { p, site, origin } = await start()
+  site.people.unshift({ id: 4, name: 'Casey Other', relative: 'Riley Sample', age: 40, city: 'Sacramento', state: 'CA' })
+  await p.settle()
+  assert.deepEqual(site.sent.map((x) => x.listing), [`${origin}/person/2`])
+})
+
 test('two people with the same name wait for a person to choose', async () => {
   const { p, site, origin } = await start()
   site.people.push({ id: 3, name: 'Riley Sample', age: 40, city: 'Sacramento', state: 'CA' })
@@ -61,6 +69,11 @@ test('two people with the same name wait for a person to choose', async () => {
   await answerTask(p.ctx, task.id, 'pick', '1')
   await p.settle()
   assert.equal(site.sent[0].listing, `${origin}/person/3`)
+  // The namesake who is still listed does not count as the listing coming back
+  await p.pass(3)
+  assert.equal((await p.request('pretend')).proof, 'gone_so_far')
+  await p.pass(50)
+  assert.equal(site.sent.length, 1)
 })
 
 test('a worker that dies after the click never sends twice', async () => {
@@ -79,15 +92,97 @@ test('a worker that dies after the click never sends twice', async () => {
   assert.equal(site.sent.length, 1)
 })
 
-test('a check meant for people stops the request with its reason, and staff can try again', async () => {
-  const { p, site } = await start({ change: { form: 'captcha' } })
-  await p.settle()
+const captcha = async (options) => {
+  const it = await start({ change: { form: 'captcha' }, ...options })
+  await it.p.settle()
+  return it
+}
+const obstacles = (p) => p.db.all('SELECT kind FROM obstacles').then((list) => list.map((o) => o.kind))
+
+test('a human check pauses the request, and it carries on once a person has done it', async () => {
+  const { p, site } = await captcha()
   assert.equal(site.sent.length, 0)
-  assert.equal((await p.request('pretend')).proof, 'captcha')
-  site.form = 'plain'
-  await answerTask(p.ctx, (await p.task()).id, 'retry')
+  assert.equal((await p.task()).kind, 'captcha')
+  assert.deepEqual(await obstacles(p), ['captcha'])
+  await p.pass(1)
+  assert.equal(site.sent.length, 0)
+
+  // Someone says they are ready. The person's side of the running browser is played by the test.
+  let page, shown
+  p.ctx.browser.liveView = async (live) => { page = live; return 'https://live.example/secret' }
+  const { id } = await p.task()
+  await answerTask(p.ctx, id, 'ready')
+  const running = p.settle()
+  while (!(shown = (await p.request('pretend')).sealed_live)) await new Promise((done) => setTimeout(done, 50))
+  assert.ok(!shown.includes('live.example'))
+  await page.click('#send') // pressing it for the pipeline does nothing
+  await page.waitForTimeout(200)
+  assert.equal(site.sent.length, 0)
+  await page.click('#human')
+  await running
+  assert.equal(site.sent.length, 1)
+  assert.equal(site.sent[0].full_name, 'Riley Sample')
+  const r = await p.request('pretend')
+  assert.deepEqual([r.status, r.sealed_live, r.helper_until], ['watching', null, null])
+})
+
+test('another agent can be put in charge of human checks, and a person is still there when it fails', async () => {
+  const seen = []
+  const agent = { attended: false, async work({ page, site, solved }) { seen.push(site); await page.click('#human'); await solved(1000) } }
+  const { p, site } = await captcha({ who: null })
+  p.ctx.captchaAgent = agent
+  await addPerson(p.ctx, RILEY, PERMISSION)
+  await p.settle()
+  assert.deepEqual(seen, ['pretend'])
+  assert.equal(site.sent.length, 1)
+
+  // One that claims to be done, tries to press the button and then breaks
+  p.ctx.captchaAgent = { attended: false, async work({ page }) { await page.evaluate(() => document.querySelector('form').submit()); throw new Error('Riley Sample') } }
+  await addPerson(p.ctx, { ...RILEY, email: 'riley2@example.com' }, PERMISSION)
+  site.people.push({ id: 5, name: 'Riley Sample', age: 40, city: 'Sacramento', state: 'CA' })
   await p.settle()
   assert.equal(site.sent.length, 1)
+  assert.equal((await p.task()).kind, 'captcha')
+  assert.ok(!(await p.events('captcha_agent_failed'))[0].text.includes('Riley'))
+  assert.throws(() => pick('captcha', 'nobody'), /Choose one of: person/)
+})
+
+test('a site whose form cannot be used gets an email, only when that is switched on', async () => {
+  const mails = [], script = { email: 'privacy@broker.example' }
+  const sendEmail = async (m) => { mails.push(m) }
+  const off = await captcha({ script, config: { mailDomain: 'mail.example' }, sendEmail })
+  assert.equal(mails.length, 0)
+  assert.equal((await off.p.task()).kind, 'captcha')
+
+  const { p, site, origin } = await captcha({ script, config: { mailDomain: 'mail.example', sendEmail: true }, sendEmail })
+  const r = await p.request('pretend')
+  assert.deepEqual([mails.length, site.sent.length, r.status, r.proof], [1, 0, 'watching', 'submitted'])
+  assert.deepEqual([mails[0].to, mails[0].from], ['privacy@broker.example', `${r.id}@mail.example`])
+  for (const part of ['Riley Sample', `${origin}/person/2`, PERMISSION]) assert.ok(mails[0].text.includes(part), part)
+  assert.ok(!mails[0].text.includes('riley@example.com'))
+  assert.equal((await p.db.one('SELECT kind FROM evidence')).kind, 'emailed')
+  assert.deepEqual(await obstacles(p), ['captcha'])
+
+  // Turned down before it left: a person takes over. No clear answer: it may have gone out, so it is not repeated.
+  const no = await captcha({ script, config: { mailDomain: 'mail.example', sendEmail: true }, sendEmail: async () => { throw Object.assign(new Error('no'), { code: 'E_SENDER_NOT_VERIFIED' }) } })
+  assert.equal((await no.p.task()).kind, 'captcha')
+  let tries = 0
+  const lost = await captcha({ script, config: { mailDomain: 'mail.example', sendEmail: true }, sendEmail: async () => { tries++; throw new Error('connection lost') } })
+  await lost.p.pass(0.1)
+  assert.deepEqual([tries, (await lost.p.request('pretend')).status], [1, 'watching'])
+})
+
+test('further pages of results are read, and a name on a page we cannot reach is never called missing', async () => {
+  const crowd = Array.from({ length: 7 }, (_, i) => ({ id: 20 + i, name: 'Riley Sample', age: 70, city: 'Fresno', state: 'NV' }))
+  const people = [{ id: 1, name: 'John Smith', age: 51, city: 'Austin', state: 'TX' }, ...crowd, { id: 2, name: 'Riley Sample', age: 40, city: 'Sacramento', state: 'CA' }]
+  const all = await start({ change: { people, perPage: 3 } })
+  await all.p.settle()
+  assert.equal(all.site.sent.length, 1)
+
+  const some = await start({ change: { people, perPage: 3, showsPages: false } })
+  await some.p.settle()
+  assert.equal(some.site.sent.length, 0)
+  assert.equal((await some.p.task()).kind, 'find_listing')
 })
 
 test('one job at a time per site', async () => {
@@ -169,7 +264,7 @@ test('an emailed link finishes the request, and only when it leads to the broker
 test('nothing personal is stored in the open, and forgetting someone makes it unreadable', async () => {
   const { p } = await start()
   await p.settle(); await p.pass(3)
-  const dump = async () => JSON.stringify(await Promise.all(['people', 'requests', 'jobs', 'runs', 'tasks', 'events', 'evidence', 'captures'].map((t) => p.db.all(`SELECT * FROM ${t}`)))) + JSON.stringify([...p.files])
+  const dump = async () => JSON.stringify(await Promise.all(['people', 'requests', 'jobs', 'runs', 'tasks', 'events', 'evidence', 'captures', 'obstacles'].map((t) => p.db.all(`SELECT * FROM ${t}`)))) + JSON.stringify([...p.files])
   for (const secret of ['Riley', 'Sample', 'riley@example.com', 'Sacramento', '/person/2']) assert.ok(!(await dump()).includes(secret), secret)
   assert.ok(!JSON.stringify(await rows(p.ctx, 'x')).includes('Riley'))
   const mine = [...p.files.keys()].filter((k) => k.startsWith('people/'))

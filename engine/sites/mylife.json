@@ -9,6 +9,7 @@
   "submitDoes": "sends the deletion and opt-out request",
   "after": "sent",
   "asks": "delete",
+  "email": "membersupport@mylife.com",
   "steps": [
     {
       "op": "choose",
