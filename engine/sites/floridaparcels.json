@@ -1,0 +1,60 @@
+{
+  "id": "floridaparcels",
+  "name": "FloridaParcels",
+  "version": 1,
+  "start": "https://floridaparcels.com/redaction/",
+  "hosts": [
+    "floridaparcels.com"
+  ],
+  "submitDoes": "sends the redaction request",
+  "after": "sent",
+  "asks": "opt_out",
+  "steps": [
+    {
+      "op": "fill",
+      "find": [
+        "#request_page"
+      ],
+      "means": "page to be redacted",
+      "field": "listingUrl"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "#request_email"
+      ],
+      "means": "your email address",
+      "field": "email"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "#request_name"
+      ],
+      "means": "your name",
+      "field": "fullName"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "#request_reason"
+      ],
+      "means": "reason for redaction request",
+      "text": "Personal privacy. Please remove my name and address from this page."
+    },
+    {
+      "op": "terms",
+      "find": [
+        "#request_confirm"
+      ],
+      "means": "confirm redaction policy"
+    },
+    {
+      "op": "submit",
+      "find": [
+        "#form_submit_btn"
+      ],
+      "means": "submit request"
+    }
+  ]
+}

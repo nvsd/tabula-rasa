@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tabula-rasa",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // engine/page.js is sent into web pages as text, so the bundler must not add its own helpers to it
+  "keep_names": false,
+  "triggers": { "crons": ["* * * * *"] },
+  "limits": { "cpu_ms": 120000 },
+  "observability": { "enabled": true },
+  "assets": { "directory": "dashboard/dist", "binding": "ASSETS", "run_worker_first": true },
+  "browser": { "binding": "BROWSER" },
+  "d1_databases": [{ "binding": "DB", "database_name": "tabula-rasa", "database_id": "set-after-creating", "migrations_dir": "migrations" }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "tabula-rasa-captures" }],
+  "queues": {
+    "producers": [{ "binding": "WORK", "queue": "tabula-rasa-work" }],
+    // max_concurrency is how many browsers may be open at once
+    "consumers": [{ "queue": "tabula-rasa-work", "max_batch_size": 1, "max_batch_timeout": 0, "max_concurrency": 3, "max_retries": 0 }]
+  },
+  "vars": { "BROWSERS": "3", "MAIL_DOMAIN": "", "MODEL_CALLS_PER_DAY": "100" }
+}

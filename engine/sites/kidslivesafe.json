@@ -1,0 +1,77 @@
+{
+  "id": "kidslivesafe",
+  "name": "Kids Live Safe",
+  "version": 1,
+  "start": "https://www.kidslivesafe.com/help-center/privacy-requests",
+  "hosts": [
+    "kidslivesafe.com"
+  ],
+  "submitDoes": "starts the request; a code is emailed next",
+  "after": "email_code",
+  "asks": "opt_out",
+  "steps": [
+    {
+      "op": "choose",
+      "find": [
+        "#requestType"
+      ],
+      "means": "request type",
+      "text": "doNotSell"
+    },
+    {
+      "op": "fill",
+      "find": [
+        ".form-contact-help #firstName"
+      ],
+      "means": "first name",
+      "field": "firstName"
+    },
+    {
+      "op": "fill",
+      "find": [
+        ".form-contact-help input[placeholder='Last Name']"
+      ],
+      "means": "last name",
+      "field": "lastName"
+    },
+    {
+      "op": "fill",
+      "find": [
+        ".form-contact-help #city"
+      ],
+      "means": "city",
+      "field": "city"
+    },
+    {
+      "op": "choose",
+      "find": [
+        ".form-contact-help #states"
+      ],
+      "means": "state",
+      "field": "state"
+    },
+    {
+      "op": "fill",
+      "find": [
+        ".form-contact-help #zip"
+      ],
+      "means": "zip code",
+      "field": "zip"
+    },
+    {
+      "op": "choose",
+      "find": [
+        ".form-contact-help #age"
+      ],
+      "means": "age",
+      "field": "age"
+    },
+    {
+      "op": "submit",
+      "find": [
+        "#submit-button"
+      ],
+      "means": "continue"
+    }
+  ]
+}

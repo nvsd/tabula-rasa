@@ -1,0 +1,254 @@
+{
+  "about": "Working notes for a lawyer to check, not legal advice. Every rule needs lawyer review before it is used for a customer.",
+  "graceDays": 5,
+  "states": {
+    "CA": {
+      "name": "California",
+      "covers": "likely",
+      "coversNote": "A direct deletion request covers only information the business collected from the consumer, so it may not reach data a broker bought. The state deletion platform and the opt-out go further. Confirm with a lawyer.",
+      "requests": {
+        "opt_out": {
+          "agentMaySend": true,
+          "respond": {
+            "days": 15,
+            "unit": "business",
+            "extend": 0
+          },
+          "appeal": null,
+          "sources": [
+            "ca-opt-out"
+          ]
+        },
+        "delete": {
+          "agentMaySend": true,
+          "confirm": {
+            "days": 10,
+            "unit": "business"
+          },
+          "respond": {
+            "days": 45,
+            "unit": "calendar",
+            "extend": 45
+          },
+          "appeal": null,
+          "sources": [
+            "ca-delete",
+            "ca-respond",
+            "ca-agent"
+          ]
+        },
+        "platform_delete": {
+          "agentMaySend": true,
+          "startsOn": "2026-08-01",
+          "respond": {
+            "days": 90,
+            "unit": "calendar",
+            "extend": 0
+          },
+          "respondNote": "Up to 45 days for the broker to collect the request, then 45 days to delete.",
+          "appeal": null,
+          "sources": [
+            "ca-platform"
+          ]
+        }
+      }
+    },
+    "TX": {
+      "name": "Texas",
+      "covers": "likely",
+      "coversNote": "Small businesses are mostly exempt.",
+      "requests": {
+        "opt_out": {
+          "agentMaySend": true,
+          "respond": {
+            "days": 45,
+            "unit": "calendar",
+            "extend": 45
+          },
+          "appeal": {
+            "days": 60,
+            "unit": "calendar",
+            "extend": 0
+          },
+          "sources": [
+            "tx-rights",
+            "tx-respond",
+            "tx-agent",
+            "tx-appeal"
+          ]
+        },
+        "delete": {
+          "agentMaySend": false,
+          "respond": {
+            "days": 45,
+            "unit": "calendar",
+            "extend": 45
+          },
+          "appeal": {
+            "days": 60,
+            "unit": "calendar",
+            "extend": 0
+          },
+          "sources": [
+            "tx-rights",
+            "tx-respond",
+            "tx-agent",
+            "tx-appeal"
+          ]
+        }
+      }
+    },
+    "CO": {
+      "name": "Colorado",
+      "covers": "likely",
+      "coversNote": "Applies above size thresholds that were not checked here.",
+      "requests": {
+        "opt_out": {
+          "agentMaySend": true,
+          "respond": {
+            "days": 45,
+            "unit": "calendar",
+            "extend": 45
+          },
+          "appeal": {
+            "days": 45,
+            "unit": "calendar",
+            "extend": 60
+          },
+          "sources": [
+            "co-rights"
+          ]
+        },
+        "delete": {
+          "agentMaySend": false,
+          "respond": {
+            "days": 45,
+            "unit": "calendar",
+            "extend": 45
+          },
+          "appeal": {
+            "days": 45,
+            "unit": "calendar",
+            "extend": 60
+          },
+          "sources": [
+            "co-rights"
+          ]
+        }
+      }
+    },
+    "FL": {
+      "name": "Florida",
+      "covers": "unlikely",
+      "coversNote": "The law reaches only companies with over $1 billion in revenue that also meet other tests, so most brokers have no legal deadline.",
+      "requests": {
+        "opt_out": {
+          "agentMaySend": true,
+          "respond": null,
+          "appeal": null,
+          "sources": [
+            "fl-who"
+          ]
+        },
+        "delete": {
+          "agentMaySend": true,
+          "respond": null,
+          "appeal": null,
+          "sources": [
+            "fl-who"
+          ]
+        }
+      }
+    }
+  },
+  "sources": {
+    "ca-delete": {
+      "cite": "Cal. Civ. Code 1798.105(a)",
+      "url": "https://california.public.law/codes/civil_code_section_1798.105",
+      "says": "The right to deletion covers personal information the business collected from the consumer.",
+      "current": "page verified 2026-12-14",
+      "checked": "2026-12-24",
+      "lawyerReviewed": false
+    },
+    "ca-respond": {
+      "cite": "11 CCR 7021(a), (b)",
+      "url": "https://www.law.cornell.edu/regulations/california/11-CCR-7021",
+      "says": "Confirm receipt within 10 business days. Respond within 45 calendar days, or 90 in total with notice.",
+      "current": "operative 2023-03-29",
+      "checked": "2026-12-24",
+      "lawyerReviewed": false
+    },
+    "ca-opt-out": {
+      "cite": "11 CCR 7026(d), (f)(1), (j)",
+      "url": "https://www.law.cornell.edu/regulations/california/11-CCR-7026",
+      "says": "Opt out within 15 business days. No identity check may be required. An agent needs signed written permission.",
+      "current": "operative 2023-03-29",
+      "checked": "2026-12-24",
+      "lawyerReviewed": false
+    },
+    "ca-agent": {
+      "cite": "11 CCR 7063",
+      "url": "https://law.cornell.edu/regulations/california/11-CCR-7063",
+      "says": "An agent may ask for deletion. The business may ask for signed permission and may confirm directly with the customer.",
+      "current": "not stated on the page",
+      "checked": "2026-12-24",
+      "lawyerReviewed": false
+    },
+    "ca-platform": {
+      "cite": "Cal. Civ. Code 1798.99.86",
+      "url": "https://california.public.law/codes/civil_code_section_1798.99.86",
+      "says": "From August 1, 2026 brokers must collect requests from the state platform at least every 45 days and delete within 45 days. Agents may help.",
+      "current": "page verified 2026-12-14",
+      "checked": "2026-12-24",
+      "lawyerReviewed": false
+    },
+    "tx-rights": {
+      "cite": "Tex. Bus. & Com. Code 541.051(b)(3), (b)(5)",
+      "url": "https://texas.public.law/statutes/tex._bus._and_com._code_section_541.051",
+      "says": "Rights to delete and to opt out.",
+      "current": "page verified 2025-05-26",
+      "checked": "2026-12-24",
+      "lawyerReviewed": false
+    },
+    "tx-respond": {
+      "cite": "Tex. Bus. & Com. Code 541.052(b)-(e)",
+      "url": "https://texas.public.law/statutes/tex._bus._and_com._code_section_541.052",
+      "says": "45 days, plus 45 with notice. A refusal must give reasons and appeal steps. Free twice a year.",
+      "current": "page verified 2025-05-26",
+      "checked": "2026-12-24",
+      "lawyerReviewed": false
+    },
+    "tx-agent": {
+      "cite": "Tex. Bus. & Com. Code 541.055(e)",
+      "url": "https://texas.public.law/statutes/tex._bus._and_com._code_section_541.055",
+      "says": "An agent may send an opt-out. Nothing here lets an agent send a deletion request.",
+      "current": "page verified 2025-05-26",
+      "checked": "2026-12-24",
+      "lawyerReviewed": false
+    },
+    "tx-appeal": {
+      "cite": "Tex. Bus. & Com. Code 541.053(c), (d)",
+      "url": "https://codes.findlaw.com/tx/business-and-commerce-code/bus-com-sect-541-053/",
+      "says": "Appeal answered within 60 days. If denied, the company must explain how to complain to the attorney general.",
+      "current": "2026-01-01",
+      "checked": "2026-12-24",
+      "lawyerReviewed": false
+    },
+    "co-rights": {
+      "cite": "C.R.S. 6-1-1306(1)-(3)",
+      "url": "https://colorado.public.law/statutes/crs_6-1-1306",
+      "says": "45 days, plus 45 with notice. Appeal answered in 45 days, plus 60. An agent may send an opt-out only.",
+      "current": "through fall 2025",
+      "checked": "2026-12-24",
+      "lawyerReviewed": false
+    },
+    "fl-who": {
+      "cite": "Fla. Stat. 501.702(9), 501.705, 501.706",
+      "url": "https://www.flsenate.gov/Laws/Statutes/2025/501.706",
+      "says": "45 days, plus 15, but only for companies that meet the very high size test.",
+      "current": "2025 statutes",
+      "checked": "2026-12-24",
+      "lawyerReviewed": false
+    }
+  }
+}

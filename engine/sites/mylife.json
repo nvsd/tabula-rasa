@@ -1,0 +1,82 @@
+{
+  "id": "mylife",
+  "name": "MyLife",
+  "version": 2,
+  "start": "https://mylife.jotform.com/260284407610047",
+  "hosts": [
+    "mylife.jotform.com"
+  ],
+  "submitDoes": "sends the deletion and opt-out request",
+  "after": "sent",
+  "asks": "delete",
+  "steps": [
+    {
+      "op": "choose",
+      "find": [
+        "select[name='q21_state']"
+      ],
+      "means": "state",
+      "field": "stateName"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "input[name='q6_name[first]']",
+        "input[data-component='first']"
+      ],
+      "means": "first name",
+      "field": "firstName"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "input[name='q6_name[last]']",
+        "input[data-component='last']"
+      ],
+      "means": "last name",
+      "field": "lastName"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "input[name='q11_location[city]']",
+        "input[data-component='city']"
+      ],
+      "means": "city",
+      "field": "city"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "input[name='q11_location[postal]']",
+        "input[data-component='zip']"
+      ],
+      "means": "postal zip code",
+      "field": "zip"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "input[name='q15_birthYear']"
+      ],
+      "means": "birth year",
+      "field": "birthYear"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "input[name='q12_enterThe']"
+      ],
+      "means": "profile url listing",
+      "field": "listingUrl",
+      "optional": true
+    },
+    {
+      "op": "submit",
+      "find": [
+        "button.form-submit-button"
+      ],
+      "means": "submit"
+    }
+  ]
+}

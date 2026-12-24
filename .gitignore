@@ -1,0 +1,13 @@
+node_modules/
+.env
+*.db
+*.log
+# Personal files from the older command-line tools
+config.json
+sent.csv
+skip.txt
+my-accounts-to-delete.csv
+*export*.csv
+.wrangler/
+.dev.vars
+dashboard/dist/

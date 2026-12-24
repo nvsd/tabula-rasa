@@ -1,0 +1,89 @@
+# tabula-rasa
+
+Finds a person's listings on people-search sites, sends the opt-out request, and keeps checking until the listing is proven gone.
+
+AI writes and repairs one small script per site. Plain code runs the scripts, so the AI never sees a customer's details.
+
+## Try it
+
+```sh
+npm install
+git clone https://github.com/builtbyfriends/doomed ../doomed && (cd ../doomed && bun install)  # Bun 1.5 or newer
+npm run dashboard
+npm run demo
+```
+
+The demo runs everything on your machine against three pretend sites. One of them has changed its form, so you can watch it being repaired. Running as root, for example in a container, also needs `CI=1`.
+
+`npm test` runs the tests. They need Chrome: `npx playwright-core install chromium`.
+
+## How a request moves
+
+1. **Find.** Search the site. One clear match goes on, several wait for an answer on the dashboard, none means nothing is sent.
+2. **Send.** Fill in the form, write down that it is about to be sent, press the button once. If anything dies after that, the request counts as "maybe sent" and is never pressed again.
+3. **Confirm.** Open the link the site emails, when it leads to that site.
+4. **Recheck** after 3, 14 and 45 days, then every 90. Each check first searches for a name the site always lists. If that fails, "not found" proves nothing. Only a clean check after 45 days counts as gone.
+5. **Send again** if the listing comes back, up to three rounds.
+
+When it cannot finish, it stops and records why: human check, terms, blocked browser, refused because of the state, and so on. It never solves a CAPTCHA, accepts terms or hides that it is a browser.
+
+## How it repairs itself
+
+Every site is rehearsed once a day with made-up details, up to the button. When a script fails, that site pauses for everyone and a repair starts:
+
+1. Try again, in case it was a hiccup.
+2. Try older versions.
+3. Find the moved field by its label, then by asking the model.
+4. Ask the model to rewrite the script.
+
+A repair that only changes *where* a field is goes on trial once it reaches the button and a second, separate reading agrees. Three accepted requests make it live. One failure rolls it back. Anything that asks for new details, or new agreement wording, waits for you on the dashboard.
+
+## Where things are
+
+| Path | What it does |
+| --- | --- |
+| `engine/` | Site scripts, the code that runs in the page, legal deadlines, proof rules. Works without Cloudflare |
+| `src/stages.js` | Each step of a request |
+| `src/heal.js`, `src/scripts.js` | Repairs, trials, versions |
+| `src/queue.js`, `src/tick.js` | The list of jobs and the schedule |
+| `src/worker.js` | The Cloudflare side. Another browser provider goes here |
+| `src/submit.js` | The only code that presses a button. Another way of removing goes here |
+| `dashboard/` | The dashboard, built with Doomed |
+| `migrations/` | The database |
+
+To add a site, add its script to `engine/sites/`, list it in `engine/sites.js`, and run `node dev/try.js <site>`. It fills in the live form with made-up details and stops before the button.
+
+## Put it on Cloudflare
+
+Needs the Workers Paid plan.
+
+```sh
+npx wrangler d1 create tabula-rasa          # put the id it prints in wrangler.jsonc
+npx wrangler r2 bucket create tabula-rasa-captures
+npx wrangler queues create tabula-rasa-work
+openssl rand -base64 32 | npx wrangler secret put MASTER_KEY
+npx wrangler secret put ADMIN_PASSWORD      # 16 characters or more
+npx wrangler secret put ANTHROPIC_API_KEY   # optional: without it, repairs only match by label
+npx wrangler secret put ALERT_WEBHOOK       # optional: a Slack or Discord webhook
+npm run deploy
+```
+
+Keep a copy of `MASTER_KEY` somewhere else. Without it, nobody can read any customer's details again.
+
+As soon as this is deployed, it starts the daily rehearsals on the real sites. It sends requests once you add a person.
+
+To receive the sites' emails, set `MAIL_DOMAIN` in `wrangler.jsonc` and point a catch-all address for that domain at this Worker in Cloudflare Email Routing. To watch it from outside, point an uptime monitor at `/healthz`.
+
+## Privacy
+
+- Every person has their own key. Details, listings, emails and pictures are encrypted with it. Names are also blanked in pictures.
+- Logs, events and the dashboard show people only as a short code. Details open on their own page.
+- "Delete everything about this person" removes their row, key and files. Cloudflare can restore the database for up to 30 days, so allow that long before the deletion is complete.
+- The dated proof names nobody, and each row carries the fingerprint of the one before, so a change shows.
+
+## Not done yet
+
+- None of the 10 real sites has a search address yet, so their listings have to be looked up by hand, and removals there cannot be proven.
+- No request has been sent to a real site.
+- Emailed codes and "pick your record" pages stop the request.
+- The legal rules in `engine/laws/` are working notes, not checked by a lawyer.
