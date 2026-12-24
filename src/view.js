@@ -2,6 +2,7 @@
 // as a short code, and anything private is opened on its own page (src/pages.js).
 import { rateScript } from '../engine/ratings.js'
 import { DAY, HOUR, later } from './time.js'
+import { WORRYING } from './queue.js'
 import { OBSTACLES } from './obstacles.js'
 import { TASKS } from './tasks.js'
 
@@ -18,16 +19,16 @@ export const PROOF = {
 
 export async function health(ctx) {
   const now = ctx.now()
-  const [tick, stuck, dead, unsent] = await Promise.all([
+  const [tick, stuck, failing, unsent] = await Promise.all([
     ctx.db.one("SELECT value FROM marks WHERE name = 'tick'"),
     ctx.db.one("SELECT count(*) AS n FROM jobs j JOIN sites s ON s.id = j.site WHERE j.state = 'queued' AND j.run_at < ? AND s.stopped IS NULL AND s.hold_until IS NULL AND s.form_paused IS NULL AND s.search_paused IS NULL", later(now, -6 * HOUR)),
-    ctx.db.one("SELECT count(*) AS n FROM jobs WHERE state = 'dead' AND finished_at > ?", later(now, -DAY)),
+    ctx.db.one("SELECT count(*) AS n FROM jobs WHERE state <> 'done' AND attempts >= ?", WORRYING),
     ctx.db.one("SELECT count(*) AS n FROM events WHERE level = 'alert' AND notified_at IS NULL AND at < ?", later(now, -HOUR)),
   ])
   const problems = []
   if (!tick || tick.value < later(now, -5 * 60000)) problems.push('the schedule has not run for 5 minutes')
   if (stuck.n) problems.push(`${stuck.n} jobs have waited more than 6 hours`)
-  if (dead.n) problems.push(`${dead.n} jobs failed for good in the last day`)
+  if (failing.n) problems.push(`${failing.n} jobs keep failing`)
   if (ctx.config.alertWebhook && unsent.n) problems.push(`${unsent.n} alerts could not be delivered`)
   return { ok: !problems.length, problems, lastTick: tick?.value ?? null }
 }
@@ -42,7 +43,7 @@ export async function rows(ctx, origin) {
     db.all('SELECT id, person, site, status, cycle, proof, submitted_at, next_at, law, updated_at FROM requests ORDER BY updated_at DESC LIMIT 400'),
     db.all('SELECT site, status, proof, count(*) AS n FROM requests GROUP BY site, status, proof'),
     db.all('SELECT id, at, level, kind, site, request, text FROM events ORDER BY id DESC LIMIT 400'),
-    db.all('SELECT * FROM tasks WHERE done_at IS NULL ORDER BY id LIMIT 200'),
+    db.all('SELECT * FROM tasks WHERE done_at IS NULL ORDER BY id'),
     db.all('SELECT id, site, request, label, at FROM captures ORDER BY id DESC LIMIT 200'),
     db.all('SELECT id, request, site, at, kind, listing, control FROM evidence ORDER BY id DESC LIMIT 400'),
     db.all('SELECT site, kind, count(*) AS n, min(at) AS first, max(at) AS last FROM obstacles GROUP BY site, kind ORDER BY n DESC'),

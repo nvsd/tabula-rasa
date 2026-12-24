@@ -1,7 +1,7 @@
 {
   "id": "idcrawl",
   "name": "IDCrawl",
-  "version": 1,
+  "version": 2,
   "start": "https://www.idcrawl.com/remove-my-information",
   "hosts": [
     "idcrawl.com"
@@ -9,6 +9,7 @@
   "submitDoes": "emails a link that completes the request",
   "after": "email_link",
   "asks": "opt_out",
+  "email": "support@idcrawl.com",
   "steps": [
     {
       "op": "fill",

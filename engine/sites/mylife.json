@@ -1,14 +1,31 @@
 {
   "id": "mylife",
   "name": "MyLife",
-  "version": 2,
+  "version": 3,
   "start": "https://mylife.jotform.com/260284407610047",
   "hosts": [
-    "mylife.jotform.com"
+    "mylife.jotform.com",
+    "mylife.com"
   ],
   "submitDoes": "sends the deletion and opt-out request",
   "after": "sent",
   "asks": "delete",
+  "search": {
+    "url": "https://www.mylife.com/people-search/{state}/{city}/find/{firstName}-{lastName}",
+    "space": "-",
+    "card": [
+      ".profile-card"
+    ],
+    "name": "h2",
+    "link": "h2 a",
+    "next": ".pagination a",
+    "control": {
+      "firstName": "John",
+      "lastName": "Smith",
+      "city": "Austin",
+      "state": "TX"
+    }
+  },
   "email": "membersupport@mylife.com",
   "steps": [
     {

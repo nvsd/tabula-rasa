@@ -1,11 +1,10 @@
-// Everything the pipeline needs from a browser. ctx.browser is any object with open(), which returns a Playwright
-// browser, so the provider can be swapped in one place (src/worker.js).
+// Everything the pipeline needs from a browser. ctx.browser is the browser agent chosen in src/agents.js.
 import { inPage } from '../engine/run.js'
 import { fingerprint } from './evidence.js'
 import { seal } from './vault.js'
 
-export async function withPage(ctx, work) {
-  const browser = await ctx.browser.open()
+export async function withPage(ctx, site, work) {
+  const browser = await ctx.browser.open(site)
   try {
     const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 1000 } })
     return await work(await context.newPage())

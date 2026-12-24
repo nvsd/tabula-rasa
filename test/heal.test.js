@@ -2,7 +2,7 @@ import test, { afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { pretendBroker } from '../dev/pretend-broker.js'
 import { PERMISSION, addPerson } from '../src/people.js'
-import { current, decide, startSite } from '../src/scripts.js'
+import { current, decide } from '../src/scripts.js'
 import { makePipeline } from './setup.js'
 
 const RILEY = { firstName: 'Riley', lastName: 'Sample', city: 'Sacramento', state: 'CA', email: 'riley@example.com', phone: '9165550100' }
@@ -75,32 +75,46 @@ test('a trial that fails on a real request is rolled back at once', async () => 
   assert.ok((await p.events('rolled_back')).length)
 })
 
-test('a form that asks for something new waits for a person, then still starts as a trial', async () => {
+const withPhone = () => {
   const steps = [['fill', '#full_name', 'full name', 'fullName'], ['fill', '#email', 'email', 'email'], ['fill', '#listing', 'listing', 'listingUrl'], ['fill', '#ph', 'phone number', 'phone'], ['submit', '#send', 'send']]
     .map(([op, find, means, field]) => ({ op, find: [find], means, ...(field && { field }) }))
-  const model = pretendModel({ writeScript: () => ({ after: 'sent', asks: 'opt_out', submitDoes: 'sends it', steps }) })
+  return { after: 'sent', asks: 'opt_out', submitDoes: 'sends it', steps }
+}
+const asksForPhone = async (holds) => {
+  const model = pretendModel({ writeScript: withPhone, holds })
   // The required phone box makes the old script fail when the site's own check refuses it, so break a field as well
   const { p, site } = await start({ change: { form: 'extra' }, model })
   await p.db.run("UPDATE scripts SET body = replace(body, '#full_name', '#gone') WHERE site = 'pretend'")
   await p.db.run("UPDATE scripts SET body = replace(body, 'means\":\"full name', 'means\":\"something else entirely')")
   await p.settle()
+  return { p, site }
+}
+
+test('a form that asks for something new is rewritten and tried without anyone, when a second reading agrees', async () => {
+  const { p, site } = await asksForPhone({ '#full_name': 'fullName', '#email': 'email', '#listing': 'listingUrl', '#ph': 'phone', '#send': 'submit_button' })
+  assert.equal(site.sent[0].phone, '9165550100')
+  assert.equal((await current(p.db, 'pretend')).status, 'trial')
+  assert.equal((await p.events('approval_needed')).length, 0)
+})
+
+test('when the second reading disagrees, a rewritten form waits for a person', async () => {
+  const { p, site } = await asksForPhone({})
   assert.equal(site.sent.length, 0)
   const proposed = await p.db.one("SELECT version FROM scripts WHERE status = 'proposed'")
   assert.ok(proposed)
   assert.equal((await p.events('approval_needed'))[0].level, 'alert')
+  assert.equal((await p.db.one("SELECT status FROM scripts WHERE version = 1")).status, 'live')
   await decide(p.ctx, 'pretend', proposed.version, true)
   await p.settle()
   assert.equal(site.sent[0].phone, '9165550100')
   assert.equal((await current(p.db, 'pretend')).status, 'trial')
 })
 
-test('a new agreement on the form stops the site until a person starts it', async () => {
+test('a new agreement on the form is reported and stops only the requests that would accept it', async () => {
   const { p, site } = await start({ change: { form: 'terms' } })
   await p.settle()
-  assert.equal(site.sent.length, 0)
-  assert.match((await p.db.one('SELECT stopped FROM sites')).stopped, /agreement/)
-  await startSite(p.ctx, 'pretend')
-  await p.settle()
+  assert.equal((await p.events('terms_changed')).length, 1)
+  assert.equal((await p.db.one('SELECT stopped FROM sites')).stopped, null)
   assert.equal((await p.task()).kind, 'terms')
   assert.equal(site.sent.length, 0)
 })
@@ -112,7 +126,7 @@ test('search results that moved are found again from a name that is always liste
   assert.deepEqual((await current(p.db, 'pretend')).body.search.card, ['div.person-row'])
 })
 
-test('a site that quietly stops accepting requests is stopped', async () => {
+test('a site that quietly stops accepting requests is reported once and keeps running', async () => {
   const { p } = await start({ change: {}, people: 0 })
   const run = (status) => p.db.run("INSERT INTO runs (site, version, part, rehearsal, status, at) VALUES ('pretend', 1, 'submit', 0, ?, ?)", status, p.ctx.now())
   for (let i = 0; i < 8; i++) await run('accepted')
@@ -120,6 +134,9 @@ test('a site that quietly stops accepting requests is stopped', async () => {
   open.at(-1).site.answer = 'silent'
   await addPerson(p.ctx, RILEY, PERMISSION)
   await p.settle()
-  assert.match((await p.db.one('SELECT stopped FROM sites')).stopped, /stopped accepting/)
+  await addPerson(p.ctx, { ...RILEY, firstName: 'John', lastName: 'Smith', city: 'Austin', state: 'TX' }, PERMISSION)
+  await p.settle()
+  assert.equal((await p.events('stopped_accepting')).length, 1)
+  assert.equal((await p.db.one('SELECT stopped FROM sites')).stopped, null)
   assert.equal((await p.request('pretend')).status, 'watching')
 })

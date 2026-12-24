@@ -1,10 +1,10 @@
 // Repairs a paused site, and rehearses every working site once a day so most breakage is found before a customer
 // meets it. Only made-up details are used here, and the button is never pressed.
-import { repairProblems } from '../engine/check.js'
+import { problems, repairProblems } from '../engine/check.js'
 import { MADE_UP, inPage, lookUp, repair, runScript } from '../engine/run.js'
 import { capture, withPage } from './browser-page.js'
 import { event } from './events.js'
-import { current, hold, older, pause, propose, recordRun, sameTerms, startTrial, unblocked } from './scripts.js'
+import { current, hold, older, pause, propose, noteTerms, recordRun, startTrial, unblocked } from './scripts.js'
 import { HOUR, later } from './time.js'
 
 const WAITS = [1, 6, 24]
@@ -14,14 +14,14 @@ const rehearse = (ctx, page, body) => runScript(page, body, MADE_UP, { settle: c
 export async function probe(ctx, site) {
   const script = await current(ctx.db, site)
   await ctx.db.run('UPDATE sites SET probed_at = ? WHERE id = ?', ctx.now(), site)
-  await withPage(ctx, async (page) => {
+  await withPage(ctx, site, async (page) => {
     const out = await rehearse(ctx, page, script.body)
     await recordRun(ctx, script, { part: 'form', rehearsal: true, status: out.status, reason: out.reason })
     await capture(ctx, page, { site, label: 'Daily rehearsal' })
     if (out.status === 'blocked') return hold(ctx, site, out.reason)
     if (out.status === 'broken') return pause(ctx, script, 'form', out.reason)
     await unblocked(ctx, site)
-    if (!await sameTerms(ctx, script, out.terms)) return
+    await noteTerms(ctx, script, out.terms)
     if (!script.body.search) return clean(ctx, site)
     const found = await lookUp(page, script.body, script.body.search.control, { settle: ctx.config.settle, pages: 1 })
     const lost = found.status === 'ready' && !found.records.length
@@ -39,7 +39,7 @@ export async function heal(ctx, site) {
   const row = await ctx.db.one('SELECT * FROM sites WHERE id = ?', site)
   const script = await current(ctx.db, site)
   const parts = ['form', 'search'].filter((p) => row[`${p}_paused`])
-  await withPage(ctx, async (page) => {
+  await withPage(ctx, site, async (page) => {
     for (const part of parts) {
       const result = await (part === 'form' ? healForm : healSearch)(ctx, page, script)
       if (result === 'blocked') return
@@ -90,14 +90,20 @@ async function healForm(ctx, page, script) {
     await startTrial(ctx, moved, { origin: 'rewritten by the model, same steps' })
     return 'rewritten by the model'
   }
-  // New details, new terms or new steps always wait for a person
-  if ((await rehearse(ctx, page, body)).status === 'ready') await propose(ctx, body, { origin: 'rewritten by the model', why: 'the form now asks for something different' })
+  // The form asks for something different now. It goes on trial like any repair when a second reading agrees on every
+  // field. When it does not, details could land in the wrong place, so a person looks.
+  if (problems(body).length) return null
+  if (await holdsUp(ctx, page, null, body, body.steps.map((s, step) => ({ step })))) {
+    await startTrial(ctx, body, { origin: 'rewritten by the model, new steps' })
+    return 'rewritten by the model for a changed form'
+  }
+  if ((await rehearse(ctx, page, body)).status === 'ready') await propose(ctx, body, { origin: 'rewritten by the model', why: 'a second reading did not agree on every field' })
   return null
 }
 
 // Every check a repair has to pass before it meets one real request
 async function holdsUp(ctx, page, before, after, changes = []) {
-  if (repairProblems(before, after).length) return false
+  if (before && repairProblems(before, after).length) return false
   const run = await rehearse(ctx, page, after)
   if (run.status !== 'ready' || !await inPage(page, 'distinct', after)) return false
   if (!ctx.model || !changes.length) return true

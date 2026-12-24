@@ -1,0 +1,56 @@
+{
+  "id": "spokeo",
+  "name": "Spokeo",
+  "version": 1,
+  "start": "https://www.spokeo.com/optout",
+  "hosts": [
+    "spokeo.com"
+  ],
+  "submitDoes": "emails a link that completes the request",
+  "after": "email_link",
+  "asks": "opt_out",
+  "email": "legal@spokeo.com",
+  "search": {
+    "url": "https://www.spokeo.com/{firstName}-{lastName}/{stateName}/{city}",
+    "space": "-",
+    "card": [
+      "#name-search-results-list > div:has(h3 a)"
+    ],
+    "name": "h3",
+    "link": "h3 a",
+    "next": "a.items-center.p-sm",
+    "total": "h1 + h2",
+    "control": {
+      "firstName": "John",
+      "lastName": "Smith",
+      "city": "Austin",
+      "state": "TX",
+      "stateName": "Texas"
+    }
+  },
+  "steps": [
+    {
+      "op": "fill",
+      "find": [
+        "form[name='optout-form'] input[name='url']"
+      ],
+      "means": "profile url",
+      "field": "listingUrl"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "form[name='optout-form'] input[name='email']"
+      ],
+      "means": "email address",
+      "field": "email"
+    },
+    {
+      "op": "submit",
+      "find": [
+        "form[name='optout-form'] button[type='submit']"
+      ],
+      "means": "opt out"
+    }
+  ]
+}

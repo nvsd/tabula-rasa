@@ -30,7 +30,7 @@ export async function makePipeline({ sites, model = null, sendEmail = null, conf
   let clock = start
   const ctx = {
     db: openDb(), model, sendEmail, captchaAgent: person, now: () => clock,
-    config: { masterKey: Buffer.alloc(32, 7), adminPassword: 'a long test password', settle: 60, quiet: true, mailDomain: null, alertWebhook: null, ...config },
+    config: { masterKey: Buffer.alloc(32, 7), adminPassword: 'a long test password', settle: 60, quiet: true, acceptTerms: 'none', mailDomain: null, alertWebhook: null, ...config },
     files: { put: async (k, v) => { files.set(k, v) }, get: async (k) => files.get(k), delete: async (k) => { files.delete(k) }, all: files },
     // Each job gets its own profile, and closing it leaves the shared browser running
     browser: { open: async () => { const open = []; return { newContext: async (o) => { const c = await browser.newContext(o); open.push(c); return c }, close: () => Promise.all(open.map((c) => c.close())) } } },

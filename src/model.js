@@ -2,7 +2,6 @@
 // filled in, never a customer. Whatever it answers still has to pass the checks in heal.js.
 import Anthropic from '@anthropic-ai/sdk'
 import { AFTER, ASKS, FIELDS } from '../engine/check.js'
-import { DAY, later } from './time.js'
 
 const object = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false })
 const string = { type: 'string' }
@@ -12,8 +11,6 @@ export function makeModel({ config, db, now, client = config.modelKey && new Ant
   if (!client) return null
 
   async function ask(site, purpose, schema, prompt) {
-    const { used } = await db.one("SELECT count(*) AS used FROM model_calls WHERE at > ?", later(now(), -DAY))
-    if (used >= config.modelCallsPerDay) throw new Error(`the limit of ${config.modelCallsPerDay} model calls a day is used up`)
     const start = Date.now()
     let response, ok = false
     try {
@@ -33,7 +30,7 @@ export function makeModel({ config, db, now, client = config.modelKey && new Ant
         now(), site, purpose, response?.model ?? config.model, ok ? 1 : 0, response?.usage?.input_tokens ?? 0, response?.usage?.output_tokens ?? 0, Date.now() - start)
     }
   }
-  const page = (html) => `<page>\n${html.slice(0, 120000)}\n</page>`
+  const page = (html) => `<page>\n${html}\n</page>`
 
   return {
     async findField({ script, step, page: html }) {

@@ -15,18 +15,33 @@ export const onSite = (script, address) => {
   } catch { return false }
 }
 
-// search: { url, card, control, space, name, link, next, total }. "card" finds one result, "control" is a common name the site always
-// lists, and "space" joins words in the address, as in /new-york. "name" finds the person's own name inside a result, "link"
-// the link to their listing, "next" finds the links to further pages, and "total"
-// the place where the site says how many results there are. Without them the first page is taken to be everything.
-function searchProblems({ id, hosts, search }) {
-  const out = []
-  if (!hosts || !onSite({ hosts }, search.url?.replace(/\{\w+\}/g, 'x'))) out.push(`${id}: search address is outside the allowed sites`)
-  for (const [, k] of (search.url ?? '').matchAll(/\{(\w+)\}/g)) if (!FIELDS.includes(k)) out.push(`${id}: search asks for a detail that is not allowed: ${k}`)
-  if (!Array.isArray(search.card) || !search.card.length || search.card.some((f) => typeof f !== 'string')) out.push(`${id}: search needs a selector for one result`)
-  for (const k of ['name', 'link', 'next', 'total']) if (search[k] !== undefined && typeof search[k] !== 'string') out.push(`${id}: search "${k}" must be a selector`)
-  if (search.space !== undefined && !['-', '+', '_'].includes(search.space)) out.push(`${id}: search may only join words with - + or _`)
-  if (!['firstName', 'lastName', 'city', 'state'].every((k) => search.control?.[k])) out.push(`${id}: search needs a control name, city and state`)
+// search says how to look a person up. Either "url" is the address of their results, or a form is filled in: the one in
+// "steps" (on the page "start"), or the script's own when its button only searches ("after" is "choose_record").
+//   card      finds one result                    name   the person's own name inside a result
+//   link      the link to their listing           next   links to further pages
+//   total     where the site says how many        most   how many results the site ever shows
+//   none      what it says when there are none    button removes one result, on "choose_record" sites
+//   space     joins words in the address, as in /new-york
+//   control   a common name the site always lists
+// Without "next", "total" and "most", the first page is taken to be everything.
+const SEARCH_KEYS = ['url', 'start', 'steps', 'card', 'name', 'link', 'next', 'total', 'most', 'none', 'button', 'space', 'control']
+function searchProblems(script) {
+  const { id, hosts, search } = script, out = []
+  const say = (m) => out.push(`${id}: ${m}`)
+  for (const k of Object.keys(search)) if (!SEARCH_KEYS.includes(k)) say(`search: unknown key "${k}"`)
+  if (search.url !== undefined) {
+    if (!hosts || !onSite({ hosts }, search.url.replace(/\{\w+\}/g, 'x'))) say('search address is outside the allowed sites')
+    for (const [, k] of search.url.matchAll(/\{(\w+)\}/g)) if (!FIELDS.includes(k)) say(`search asks for a detail that is not allowed: ${k}`)
+  } else {
+    if (search.steps) out.push(...problems({ ...script, search: undefined, start: search.start ?? script.start, steps: search.steps }))
+    else if (script.after !== 'choose_record') say('search needs an address or steps, because this form sends the request itself')
+    if (!search.none) say('search by form needs the words the site uses when there are no results')
+  }
+  if (!Array.isArray(search.card) || !search.card.length || search.card.some((f) => typeof f !== 'string')) say('search needs a selector for one result')
+  for (const k of ['name', 'link', 'next', 'total', 'none', 'button']) if (search[k] !== undefined && typeof search[k] !== 'string') say(`search "${k}" must be text`)
+  if (search.most !== undefined && !(search.most > 0)) say('search "most" must be a number')
+  if (search.space !== undefined && !['-', '+', '_'].includes(search.space)) say('search may only join words with - + or _')
+  if (!['firstName', 'lastName', 'city', 'state'].every((k) => search.control?.[k])) say('search needs a control name, city and state')
   return out
 }
 

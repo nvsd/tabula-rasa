@@ -6,8 +6,9 @@ export function request(r, person, asks) {
   if (!RULES.states[person.state]?.requests[asks]) return null
   return step(newRequest({ id: r.id, site: r.site, state: person.state, kind: asks }), { type: 'permit', on: day(person.permitted_at), permission: `person ${person.id}` })
 }
-export const weMaySend = (permit) => !permit || senders(permit).includes('us')
-export const send = (permit, at, by) => permit && step(permit, { type: 'send', on: day(at), by: senders(permit).includes(by) ? by : 'customer' })
+// Where the law gives an agent no right to send this kind of request, it still goes out with the customer's permission,
+// but there is no deadline to hold the site to
+export const send = (permit, at) => permit && senders(permit).includes('us') ? step(permit, { type: 'send', on: day(at), by: 'us' }) : null
 export const lateFrom = (permit) => permit?.due ? addDays(permit.due, RULES.graceDays + 1) : null
 const move = (json, event) => {
   if (!json) return json

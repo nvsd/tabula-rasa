@@ -95,29 +95,27 @@ export async function pause(ctx, script, part, reason) {
   if (n) await event(ctx, 'warn', 'paused', `Paused the ${part}: ${reason}`, { site: script.site, version: script.version })
 }
 
-// For things a repair must not decide alone. Only a person starts the site again.
+// Switches a site off until a person starts it again
 export async function stopSite(ctx, site, reason) {
   const n = await ctx.db.run('UPDATE sites SET stopped = ? WHERE id = ? AND stopped IS NULL', reason, site)
   if (n) await event(ctx, 'alert', 'stopped', `Stopped until you start it again: ${reason}`, { site })
 }
 
 export async function startSite(ctx, site) {
-  // Starting again accepts the terms wording now on the form, so the next run records it afresh
-  const n = await ctx.db.run('UPDATE sites SET stopped = NULL, terms = NULL, blocks = 0, hold_until = NULL, heal_tries = 0, heal_at = NULL WHERE id = ?', site)
+  const n = await ctx.db.run('UPDATE sites SET stopped = NULL, blocks = 0, hold_until = NULL, heal_tries = 0, heal_at = NULL WHERE id = ?', site)
   if (n) await event(ctx, 'info', 'started', 'Started again by a person', { site })
 }
 
-// New wording in an agreement can cost a customer their rights, so it is never waved through
-export async function sameTerms(ctx, script, terms) {
+// Keeps the agreement wording on the form, and says so when it changes
+export async function noteTerms(ctx, script, terms) {
   const seen = JSON.stringify(terms.map((t) => t.text).sort())
   const { terms: known } = await ctx.db.one('SELECT terms FROM sites WHERE id = ?', script.site)
-  if (known === seen) return true
-  if (known === null) return Boolean(await ctx.db.run('UPDATE sites SET terms = ? WHERE id = ?', seen, script.site))
-  await stopSite(ctx, script.site, 'the agreement wording on the form changed')
-  return false
+  if (known === seen) return
+  await ctx.db.run('UPDATE sites SET terms = ? WHERE id = ?', seen, script.site)
+  if (known !== null) await event(ctx, 'alert', 'terms_changed', 'The agreement wording on the form changed', { site: script.site, now: JSON.parse(seen) })
 }
 
-const HOLDS = [1, 6, 24, 72, 168]
+const HOLDS = [1, 6, 24]
 export async function hold(ctx, site, reason) {
   const { blocks } = await ctx.db.one('UPDATE sites SET blocks = blocks + 1 WHERE id = ? RETURNING blocks', site)
   await noteObstacle(ctx, site, 'blocked', ctx.now().slice(0, 10), reason)

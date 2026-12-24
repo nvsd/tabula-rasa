@@ -13,23 +13,25 @@ npm run dashboard
 npm run demo
 ```
 
-The demo runs everything on your machine against three pretend sites. One of them has changed its form, so you can watch it being repaired. Running as root, for example in a container, also needs `CI=1`.
+The demo runs everything on your machine against pretend sites. One of them has changed its form, so you can watch it being repaired. Running as root, for example in a container, also needs `CI=1`.
 
 `npm test` runs the tests. They need Chrome: `npx playwright-core install chromium`.
 
 ## How a request moves
 
-1. **Find.** Search the site. One clear match goes on, several wait for an answer on the dashboard, none means nothing is sent.
-2. **Send.** Fill in the form, write down that it is about to be sent, press the button once. If anything dies after that, the request counts as "maybe sent" and is never pressed again.
-3. **Confirm.** Open the link the site emails, when it leads to that site.
+1. **Find.** Search the site, by its address or through its own form. One clear match goes on, several wait for an answer on the dashboard, none means nothing is sent. Where a site cannot be searched, the request goes out anyway.
+2. **Send.** Fill in the form, write down that it is about to be sent, press the button once. On sites that list records first, that is the button on this person's record. If anything dies after that, the request counts as "maybe sent" and is never pressed again.
+3. **Confirm.** Open the link the site emails, when it leads to that site, or type in the code it emails. The page stays open up to 13 minutes for a code. If the code comes later, the request starts over.
 4. **Recheck** after 3, 14 and 45 days, then every 90. Each check first searches for a name the site always lists. If that fails, "not found" proves nothing. Only a clean check after 45 days counts as gone.
-5. **Send again** if the listing comes back, up to three rounds.
+5. **Send again** every time the listing comes back. After three rounds you get an alert, and it carries on.
 
 At a CAPTCHA the request pauses. When someone on the team says they are ready on the dashboard, the form is filled in again and opens for them in the running browser. They do the check, and the pipeline sends the form. Nobody but the pipeline can press the button.
 
-Where a form cannot be used and the site publishes an address for privacy requests, the request can go by email instead. This is off until `SEND_EMAIL` is `on`.
+Where a form cannot be used, or the site keeps blocking the browser, and the site publishes an address for privacy requests, the request can go by email instead. This is off until `SEND_EMAIL` is `on`.
 
-When it cannot finish, it stops and records why: terms, blocked browser, refused because of the state, and so on. Everything a site puts in the way is kept in a dated list, which the site's page on the dashboard links to. The pipeline never accepts terms or hides that it is a browser.
+When it cannot finish, it stops and records why: terms, blocked browser, refused because of the state, and so on. Everything a site puts in the way is kept in a dated list, which the site's page on the dashboard links to.
+
+Terms are accepted only as far as `ACCEPT_TERMS` says: `none`, `plain` (all but terms with arbitration or a class action waiver) or `all`. The pipeline never hides that it is an automated browser.
 
 ## Changing the agents
 
@@ -39,6 +41,7 @@ When it cannot finish, it stops and records why: terms, blocked browser, refused
 | --- | --- | --- | --- |
 | `REPAIR_AGENT` | Repairs and writes scripts | `claude`, `none` (match by label only) | Made-up details only |
 | `CAPTCHA_AGENT` | Finishes a check meant for people | `person` | The filled-in form, so the customer's details |
+| `BROWSER_AGENT` | Opens the pages, and can use a different browser per site | `cloudflare` | Everything typed into a form |
 
 The CAPTCHA agent gets the page and has ten minutes. Its word is not enough: the page itself has to report the check as done. If it fails, the request waits for a person.
 
@@ -51,7 +54,7 @@ Every site is rehearsed once a day with made-up details, up to the button. When 
 3. Find the moved field by its label, then by asking the model.
 4. Ask the model to rewrite the script.
 
-A repair that only changes *where* a field is goes on trial once it reaches the button and a second, separate reading agrees. Three accepted requests make it live. One failure rolls it back. Anything that asks for new details, or new agreement wording, waits for you on the dashboard.
+A repair that only changes *where* a field is goes on trial once it reaches the button and a second, separate reading agrees. Three accepted requests make it live. One failure rolls it back. A rewritten script goes on trial the same way. It waits for you on the dashboard only when the second reading disagrees. New agreement wording raises an alert.
 
 ## Where things are
 
@@ -61,7 +64,8 @@ A repair that only changes *where* a field is goes on trial once it reaches the 
 | `src/stages.js` | Each step of a request |
 | `src/heal.js`, `src/scripts.js` | Repairs, trials, versions |
 | `src/queue.js`, `src/tick.js` | The list of jobs and the schedule |
-| `src/worker.js` | The Cloudflare side. Another browser provider goes here |
+| `src/worker.js` | The Cloudflare side |
+| `src/agents.js` | Agents you can swap, including the browser |
 | `src/submit.js` | The only code that presses a button. Another way of removing goes here |
 | `dashboard/` | The dashboard, built with Doomed |
 | `migrations/` | The database |
@@ -100,9 +104,10 @@ To receive the sites' emails, set `MAIL_DOMAIN` in `wrangler.jsonc` and point a 
 
 ## Not done yet
 
-- Two of the 10 real sites, Whitepages and CheckPeople, can be searched. On the other eight, listings have to be looked up by hand, and removals cannot be proven.
+- Five of the 11 real sites can be searched: Whitepages, CheckPeople, Glad I Know, MyLife and FloridaParcels. On the others a removal cannot be proven yet.
+- Spokeo, PropertyRecord, ThatsThem and IDCrawl refuse Cloudflare's browser. They need the email route or another browser agent.
 - Whitepages shows only the first 25 people with a name in a town. When there are more, someone has to look.
 - The link into the running browser and sending email have not been tried on Cloudflare.
 - No request has been sent to a real site.
-- Emailed codes and "pick your record" pages stop the request.
+- Emailed codes have been tried only on a pretend site.
 - The legal rules in `engine/laws/` are working notes, not checked by a lawyer.

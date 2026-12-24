@@ -1,7 +1,7 @@
 // Every way a site has made it hard to opt out, dated and without names, so a complaint can be backed up.
 export const OBSTACLES = {
   captcha: 'A check meant for people', blocked: 'Blocks our browser', terms: 'Asks people to accept terms first', photo_id: 'Asks for ID',
-  refused_state: 'Refuses people from some states', not_accepted: 'Refused a filled-in form', keeps_returning: 'Listing kept coming back',
+  refused_state: 'Refuses people from some states', not_accepted: 'Refused a filled-in form', keeps_returning: 'Listing still up after we sent the request',
 }
 
 // "about" is what it happened to. The same thing is noted once per request and round, or once a day for a whole site.

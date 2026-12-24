@@ -1,6 +1,7 @@
 // Runs inside the broker's page. One function with no imports, so the same code works in
 // Playwright, in a desktop app's browser, or pasted into a page by hand.
-// It can fill a form, read results and look at a page. It has no way to click or submit anything.
+// It can fill a form, read results and look at a page. It never presses a button: run.js does that for a search, and
+// src/submit.js for a request.
 export function pageEngine() {
   const words = (s) => (s || '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
   const clean = (s) => (s || '').replace(/\s+/g, ' ').trim()
@@ -38,8 +39,11 @@ export function pageEngine() {
   }
 
   const blocked = () => {
-    if (window._cf_chl_opt || /^(just a moment|attention required|access denied)/i.test(document.title)) return 'bot check page'
-    if (!document.body || !clean(document.body.innerText)) return 'empty page'
+    if (window._cf_chl_opt || /^(just a moment|attention required|access denied|(403 )?forbidden)/i.test(document.title)) return 'bot check page'
+    const all = clean(document.body?.innerText)
+    if (!all) return 'empty page'
+    // Some sites turn whole regions away with a bare line of text, which must not read as "no results"
+    if (all.length < 200 && /\b(?:region|country|access|request)(?: has been| was| is)? (?:blocked|denied|restricted)/i.test(all)) return 'the site turned our browser away'
     return null
   }
 
@@ -138,7 +142,7 @@ export function pageEngine() {
       const inner = [...n.childNodes].map(walk).join('')
       return ['input', 'br', 'hr'].includes(tag) ? `<${tag}${attrs}>` : `<${tag}${attrs}>${inner}</${tag}>`
     }
-    return [...document.forms].map(walk).join('\n')
+    return [...document.forms].map(walk).join('\n') || walk(document.body) // some pages have fields but no form
   }
 
   const run = (script, data, accepted = []) => {
@@ -155,6 +159,8 @@ export function pageEngine() {
       unread: t.links.filter((l) => !known(l)),
     }))
     flags.captcha = captcha()
+    // "accepted" holds the script's id when any terms may be accepted, or "plain" for those that keep the right to sue
+    const mayAccept = accepted.includes(script.id) || (accepted.includes('plain') && !flags.terms.some((t) => t.arbitration))
     let waitingForTerms = false
     for (const [i, step] of script.steps.entries()) {
       const hit = find(step.find)
@@ -169,17 +175,18 @@ export function pageEngine() {
         }
         if (step.map) value = step.map[value] ?? step.map['*']
         if (step.op === 'choose') value = pick(el, step.field === 'state' ? [data.state, data.stateName] : value)
+        if (value === undefined && ['state', 'stateName'].includes(step.field) && pick(el, ['CA', 'California'])) return stop('refused_state', { reason: `the form does not offer ${data.stateName ?? data.state}` })
         if (value === undefined) return stop('broken', { step: i, reason: `no matching option: ${step.means}` })
         setValue(el, String(value))
         if (el.value !== String(value)) return stop('broken', { step: i, reason: `value did not stick: ${step.means}` })
       }
-      if (step.op === 'terms' && !accepted.includes(script.id)) waitingForTerms = true
+      if (step.op === 'terms') { if (!mayAccept) waitingForTerms = true; else if (!el.checked) el.click() }
       if (step.op === 'submit') {
         if (el.type !== 'submit' && el.tagName !== 'BUTTON') return stop('broken', { step: i, reason: 'submit button is not a button' })
         done.push({ op: step.op, selector })
         const undeclared = flags.terms.filter((t) => t.how === 'checkbox').length > script.steps.filter((s) => s.op === 'terms').length
         if (undeclared) return stop('needs_customer', { reason: 'the form asks for an agreement this script does not know about' })
-        if (waitingForTerms) return stop('needs_customer', { reason: 'the customer has to decide whether to accept the terms' })
+        if (waitingForTerms) return stop('needs_customer', { reason: 'the form only works if its terms are accepted' })
         return stop('ready', { reason: 'filled in and stopped before the button' })
       }
       done.push({ op: step.op, selector })
@@ -199,14 +206,16 @@ export function pageEngine() {
   const named = (text, who) => has(text, who.firstName) && has(text, who.lastName)
 
   // Results that carry this person's name. "strong" means the city and state fit too, and any age shown is close.
-  const results = ({ card, name, link, next, total, page }, who) => {
+  const cardsOf = (card) => {
+    for (const s of card) {
+      try { const hits = [...document.querySelectorAll(s)]; if (hits.length) return hits } catch { /* not a selector */ }
+    }
+    return []
+  }
+  const results = ({ card, name, link, next, total, none, page }, who) => {
     const why = blocked()
     if (why) return { blocked: why }
-    let cards = []
-    for (const s of card) {
-      try { cards = [...document.querySelectorAll(s)] } catch { continue }
-      if (cards.length) break
-    }
+    const cards = cardsOf(card)
     // Cards also name relatives, so where the script says which part is the person's own name, only that counts
     const own = (el) => name ? el.querySelector(name)?.textContent : el.textContent
     const records = cards.filter((el) => named(own(el), who)).map((el) => {
@@ -215,12 +224,38 @@ export function pageEngine() {
       const age = Number(text.match(/\bage[d:]?\s*(\d{2,3})\b/i)?.[1]) || null
       const ageFits = age && who.age ? Math.abs(age - who.age) <= 1 : null
       const to = el.matches(link) ? el : el.querySelector(link)
-      return { text: text.slice(0, 300), url: to?.href ?? null, strong: has(text, who.city) && sameState && ageFits !== false, ageFits, sameState, sameStreet: Boolean(who.street) && has(text, who.street) }
+      return { at: cards.indexOf(el), text: text.slice(0, 300), url: to?.href ?? null, strong: has(text, who.city) && sameState && ageFits !== false, ageFits, sameState, sameStreet: Boolean(who.street) && has(text, who.street) }
     })
     // Page links are numbered, so the next one is the one that says the next number
     const onward = next && [...document.querySelectorAll(next)].find((a) => a.href && clean(a.textContent) === String(page + 1))
     const said = total && document.querySelector(total)?.textContent.match(/\d[\d,]*/)?.[0].replaceAll(',', '')
-    return { records, cards: cards.length, next: onward?.href ?? null, total: Number(said) || 0 }
+    return { records, cards: cards.length, next: onward?.href ?? null, total: Number(said) || 0, none: Boolean(none) && has(document.body.innerText, none) }
+  }
+
+  // Marks the button that belongs to one result, so it can be pressed as [data-chosen]
+  const choose = ({ card, button }, at) => {
+    const el = cardsOf(card)[at]
+    const all = [...el?.querySelectorAll('button,a,input[type="button"],input[type="submit"]') ?? []]
+    const hit = button ? el?.querySelector(button) : all.find((b) => /remov|opt.?out|delet|suppress|select|choose|this is me|that.?s me/i.test(b.textContent || b.value))
+    if (!hit) return false
+    hit.setAttribute('data-chosen', '')
+    return true
+  }
+
+  // Marks where an emailed code goes, and the button beside it. Some sites use one box for each digit.
+  const codeBox = () => {
+    const fits = (el) => /one.?time|\bcode\b|otp|\bpin\b|verif/i.test([labelText(el), el.placeholder, words(el.name), words(el.id), el.autocomplete].join(' '))
+    const boxes = [...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button])')].filter((el) => !hidden(el))
+    const box = boxes.find(fits) ?? boxes.find((el) => el.maxLength === 1)
+    if (!box) return null
+    box.setAttribute('data-code', '')
+    let around = box.form ?? box.parentElement, button
+    while (around && !button) {
+      button = [...around.querySelectorAll('button,input[type=submit]')].find((b) => !hidden(b) && !/resend|send again|new code|cancel|back/i.test(b.textContent || b.value))
+      around = around.parentElement
+    }
+    button?.setAttribute('data-code-button', '')
+    return { button: Boolean(button) }
   }
 
   // Works out what one result looks like from where a known name appears on the page
@@ -286,5 +321,5 @@ export function pageEngine() {
     while (walker.nextNode()) walker.currentNode.data = walker.currentNode.data.replace(any, (t) => '█'.repeat(t.length))
   }
 
-  return { run, suggest, snapshot, terms, captcha, blocked, finds, distinct, results, hold, release, suggestCard, refused, said, outcome, mask }
+  return { run, suggest, snapshot, terms, captcha, blocked, finds, distinct, results, choose, codeBox, hold, release, suggestCard, refused, said, outcome, mask }
 }

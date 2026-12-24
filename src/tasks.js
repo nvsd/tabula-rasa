@@ -11,32 +11,38 @@ const RESULT = ['retry', 'sent', 'stop']
 export const TASKS = {
   find_listing: { title: 'Find the listing', question: true, answers: ['listing', 'none', 'stop'] },
   choose_match: { title: 'Pick the right listing', question: true, answers: ['pick', 'none', 'stop'] },
-  read_email: { title: 'Read the site’s email', question: true, answers: ['wait', 'sent', 'retry', 'stop'] },
+  read_email: { title: 'Read the site’s email', question: true, answers: ['wait', 'retry', 'stop'] },
   captcha: { title: 'Human check', question: true, answers: ['ready', 'sent', 'stop'] },
   terms: { title: 'Stopped: the site’s terms', answers: RESULT },
   photo_id: { title: 'Stopped: asks for ID', answers: RESULT },
   blocked: { title: 'Stopped: browser blocked', answers: RESULT },
-  customer_must_send: { title: 'Stopped: the law wants the customer to send it', answers: RESULT },
   refused_state: { title: 'Refused: state not covered', answers: RESULT },
   email_step: { title: 'Stopped: waiting on an email step', answers: RESULT },
-  choose_record: { title: 'Stopped: the site asks to pick a record', answers: RESULT },
+  choose_record: { title: 'Stopped: could not pick the record', answers: RESULT },
   not_accepted: { title: 'Stopped: the site refused the form', answers: RESULT },
-  keeps_returning: { title: 'Still public after 3 rounds', answers: ['retry', 'stop'] },
-  job_failed: { title: 'Stopped: something keeps failing', answers: RESULT },
 }
 
 export async function needPerson(ctx, r, kind, reason) {
   await noteObstacle(ctx, r.site, kind, keyOf(r), reason)
   await update(ctx, r, { status: 'needs_person', submitting_at: null, ...(!TASKS[kind].question && { proof: kind }) })
-  await ctx.db.run('INSERT INTO tasks (request, site, kind, reason, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', r.id, r.site, kind, reason, ctx.now())
+  await ctx.db.run("UPDATE tasks SET done_at = ?, answer = 'overtaken' WHERE request = ? AND done_at IS NULL", ctx.now(), r.id)
+  await addTask(ctx, r, kind, reason)
   await event(ctx, 'warn', TASKS[kind].question ? 'question' : 'could_not_finish', `${TASKS[kind].title}. ${reason}`, { site: r.site, request: r.id, task: kind })
+}
+
+const addTask = (ctx, r, kind, reason) => ctx.db.run('INSERT INTO tasks (request, site, kind, reason, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', r.id, r.site, kind, reason, ctx.now())
+
+// The site wrote something. The request carries on while somebody has a look.
+export async function showEmail(ctx, r, reason) {
+  await addTask(ctx, r, 'read_email', reason)
+  await event(ctx, 'warn', 'question', `${TASKS.read_email.title}. ${reason}`, { site: r.site, request: r.id, task: 'read_email' })
 }
 
 export async function answerTask(ctx, id, answer, value) {
   const task = await ctx.db.one('SELECT * FROM tasks WHERE id = ? AND done_at IS NULL', id)
   if (!task) throw new Error('that step is already done')
   if (!TASKS[task.kind].answers.includes(answer)) throw new Error('that is not one of the choices')
-  const it = await load(ctx, task.request, 'needs_person')
+  const it = await load(ctx, task.request, 'needs_person', ...(task.kind === 'read_email' ? ['waiting_email', 'watching'] : []))
   if (!it) throw new Error('that request has moved on')
   let picked
   if (answer === 'pick') {
@@ -54,7 +60,7 @@ export async function answerTask(ctx, id, answer, value) {
   // The form is filled in again for them, because a browser cannot be kept open for hours
   if (answer === 'ready') return update(ctx, it.r, { status: 'ready', helper_until: later(ctx.now(), 15 * 60000) })
   if (answer === 'sent') return sent(ctx, it, 'sent_by_person')
-  if (answer === 'wait') return update(ctx, it.r, { status: it.r.submitted_at ? 'watching' : 'waiting_email' })
+  if (answer === 'wait') return
   if (answer === 'retry') {
     // After a request went out, trying again is a new round with its own proof
     const again = await ctx.db.one('SELECT 1 FROM evidence WHERE request = ?', keyOf(it.r))

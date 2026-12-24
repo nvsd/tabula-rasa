@@ -1,7 +1,7 @@
 {
   "id": "thatsthem",
   "name": "ThatsThem",
-  "version": 1,
+  "version": 2,
   "start": "https://thatsthem.com/optout",
   "hosts": [
     "thatsthem.com"
@@ -9,6 +9,7 @@
   "submitDoes": "sends the opt-out request",
   "after": "sent",
   "asks": "opt_out",
+  "email": "info@thatsthem.com",
   "steps": [
     {
       "op": "fill",

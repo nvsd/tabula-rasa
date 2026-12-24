@@ -5,8 +5,8 @@ import { heal, probe } from './heal.js'
 import { enrolEveryone } from './people.js'
 import * as queue from './queue.js'
 import { seedSites } from './scripts.js'
-import { check, deadlines, find, load, openLink, recover, submit } from './stages.js'
-import { lateEmails, needPerson } from './tasks.js'
+import { check, deadlines, find, openLink, recover, submit } from './stages.js'
+import { lateEmails } from './tasks.js'
 import { DAY, later } from './time.js'
 
 const JOBS = { find, submit, open_link: openLink, check, probe, heal }
@@ -28,11 +28,7 @@ async function lostJobs(ctx) {
 }
 
 async function failed(ctx, job, error) {
-  if (!await queue.fail(ctx.db, job, ctx.now(), error)) return
-  await queue.jobDied(ctx, job, error)
-  if (job.kind === 'probe' || job.kind === 'heal') return
-  const it = await load(ctx, job.subject, 'finding', 'ready', 'waiting_email', 'watching')
-  if (it) await needPerson(ctx, it.r, 'job_failed', `The ${job.kind} step failed ${job.attempts} times`)
+  if (await queue.fail(ctx.db, job, ctx.now(), error)) await queue.keepsFailing(ctx, job, error)
 }
 
 // Does one job. Returns false when there was nothing to do.
@@ -59,7 +55,7 @@ async function tidy(ctx) {
     await ctx.db.run('DELETE FROM captures WHERE id = ?', id)
   }
   await ctx.db.batch([
-    ["DELETE FROM jobs WHERE state IN ('done', 'dead') AND finished_at < ?", later(now, -30 * DAY)],
+    ["DELETE FROM jobs WHERE state = 'done' AND finished_at < ?", later(now, -30 * DAY)],
     ['DELETE FROM events WHERE at < ?', later(now, -365 * DAY)],
   ])
   await mark(ctx, 'tidy')

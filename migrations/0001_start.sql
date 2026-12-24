@@ -50,7 +50,7 @@ CREATE TABLE requests (
   proof TEXT NOT NULL DEFAULT 'not_submitted', -- what we can honestly say, or why the pipeline had to stop
   sealed_listing TEXT,
   sealed_candidates TEXT,
-  sealed_confirm TEXT,               -- emailed link waiting to be opened
+  sealed_confirm TEXT,               -- emailed link or code waiting to be used
   submitting_at TEXT,
   route TEXT NOT NULL DEFAULT 'form' CHECK (route IN ('form', 'email')), -- how this round was sent
   helper_until TEXT,                 -- someone is ready to do a human check until then
@@ -70,7 +70,7 @@ CREATE TABLE jobs (
   kind TEXT NOT NULL CHECK (kind IN ('find', 'submit', 'open_link', 'check', 'probe', 'heal')),
   subject TEXT NOT NULL,             -- a request id, or a site id for probe and heal
   site TEXT NOT NULL REFERENCES sites(id),
-  state TEXT NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'running', 'done', 'dead')),
+  state TEXT NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'running', 'done')),
   run_at TEXT NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0,
   lease_until TEXT,
@@ -106,6 +106,7 @@ CREATE TABLE tasks (
   done_at TEXT,
   answer TEXT
 );
+-- One question at a time, though a request can carry on while a question about an email is open
 CREATE UNIQUE INDEX tasks_one_open ON tasks (request) WHERE done_at IS NULL;
 
 -- What sites put in the way. Has no link to a person, only the request's code.

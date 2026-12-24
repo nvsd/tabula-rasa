@@ -28,10 +28,38 @@ export async function runScript(page, script, data, { accepted = [], html, settl
   return inPage(page, 'run', script, data, accepted)
 }
 
+const READING = 8 * 60000 // a job may run for 15 minutes in all
+
+// Presses a search button and waits for its answer. Some sites take half a minute.
+export async function pressSearch(page, script, button, who, { card, patience = 45000 } = {}) {
+  const { name, link = 'a[href]', none } = script.search ?? {}
+  await page.locator(button).click({ timeout: 10000 })
+  for (const end = Date.now() + patience; ;) {
+    await page.waitForTimeout(500)
+    let shape = card ?? script.search?.card, got
+    try {
+      // Where nobody has written down what a result looks like, it is worked out from the person's own name
+      shape ??= await inPage(page, 'suggestCard', who).then((s) => s && [s])
+      got = await inPage(page, 'results', { card: shape ?? [], name, link, none }, who)
+    } catch (error) { if (Date.now() > end) throw error; continue } // still moving to the next page
+    if (got.blocked && got.blocked !== 'empty page') return { status: 'blocked', reason: got.blocked }
+    if (got.cards || got.none) return { status: 'ready', ...got, card: shape }
+    if (Date.now() > end) return { status: 'broken', reason: 'the search gave no answer we know' }
+  }
+}
+
 // Looks one person up on the broker's public search. "records" are the results that carry their name. "complete" is
 // false when the site has more results than were read, and then a missing name proves nothing.
-export async function lookUp(page, script, who, { settle = 3000, card = script.search.card, pages = 10 } = {}) {
-  const { url, space = '%20', name, link = 'a[href]', next, total } = script.search
+export async function lookUp(page, script, who, { settle = 3000, card = script.search.card, pages = Infinity } = {}) {
+  const { url, steps, start, space = '%20', name, link = 'a[href]', next, total, most = Infinity } = script.search
+  if (!url) {
+    const form = await runScript(page, steps ? { ...script, start: start ?? script.start, steps } : script, who, { settle })
+    if (form.status === 'needs_customer') return { status: 'broken', reason: form.reason }
+    if (form.status !== 'ready') return form
+    const got = await pressSearch(page, script, form.done.at(-1).selector, who, { card })
+    return got.status === 'ready' ? { status: 'ready', records: got.records, complete: got.cards < most } : got
+  }
+  const until = Date.now() + READING, been = new Set()
   let address = url.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(who[k] ?? '').replaceAll('%20', space))
   const records = []
   let seen = 0
@@ -41,11 +69,12 @@ export async function lookUp(page, script, who, { settle = 3000, card = script.s
     if ([403, 429, 503].includes(response?.status())) return { status: 'blocked', reason: `the site answered ${response.status()}` }
     if (!onSite(script, page.url())) return { status: 'broken', reason: `moved to ${new URL(page.url()).hostname}` }
     if (response?.status() >= 500) return { status: 'broken', reason: `the site answered ${response.status()}` }
+    been.add(address)
     const got = await inPage(page, 'results', { card, name, link, next, total, page: n }, who)
     if (got.blocked) return { status: 'blocked', reason: got.blocked }
     records.push(...got.records)
     seen += got.cards
-    if (!got.next || n >= pages || !onSite(script, got.next)) return { status: 'ready', records, complete: !got.next && seen >= got.total }
+    if (!got.next || n >= pages || Date.now() > until || been.has(got.next) || !onSite(script, got.next)) return { status: 'ready', records, complete: !got.next && seen >= got.total && got.cards < most }
     address = got.next
   }
 }

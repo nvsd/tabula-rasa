@@ -13,7 +13,7 @@ before(async () => { browser = await openBrowser(); page = await browser.newPage
 after(() => browser?.close())
 
 test('all scripts follow the rules, and the rules catch bad ones', () => {
-  assert.equal(sites.length, 10)
+  assert.equal(sites.length, 11)
   assert.deepEqual(sites.flatMap(problems), [])
   const bad = (change) => { const s = structuredClone(sites[0]); change(s); return problems(s).length > 0 }
   assert.ok(bad((s) => { s.steps[0].op = 'eval' }))
@@ -38,7 +38,7 @@ test('every script reaches the button on its saved form and never submits', asyn
     assert.deepEqual(requests, [])
   }
   assert.deepEqual(Object.keys(status).filter((k) => status[k] === 'needs_customer'), ['checkpeople', 'floridaparcels'])
-  assert.equal(Object.values(status).filter((v) => v === 'ready').length, 8)
+  assert.equal(Object.values(status).filter((v) => v === 'ready').length, 9)
 })
 
 test('hidden trap fields stay empty', async () => {

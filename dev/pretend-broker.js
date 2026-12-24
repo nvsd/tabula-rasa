@@ -10,13 +10,14 @@ const START = [
 export async function pretendBroker(id = 'pretend', { port = 0 } = {}) {
   const site = {
     people: structuredClone(START), sent: [], visits: 0,
-    form: 'plain',     // plain | renamed | unlabelled | extra | terms | captcha
+    form: 'plain',     // plain | renamed | unlabelled | extra | terms | captcha | pick (only searches, and each record has a button)
     cards: 'result',   // class name of one search result
-    answer: 'thanks',  // thanks | silent | error | state | hang
+    answer: 'thanks',  // thanks | silent | error | state | hang | code (asks for the code it emailed, which is always 482913)
     blocked: false, removes: true, searchDown: false, perPage: 100, showsPages: true,
   }
   const html = (body, title = 'Pretend People Search') => `<!DOCTYPE html><title>${title}</title><body style="font-family:sans-serif;max-width:40rem;margin:2rem auto"><h1>Pretend People Search</h1>${body}</body>`
   const form = () => {
+    if (site.form === 'pick') return html(`<h2>Find your record</h2><form method="post" action="/records"><label>First name <input id="first" name="first"></label><label>Last name <input id="last" name="last"></label><button id="look">Search</button></form>`)
     const n = { plain: ['full_name', 'email', 'listing', 'send'], renamed: ['fld_1', 'fld_2', 'fld_3', 'go'], unlabelled: ['a1', 'a2', 'a3', 'a4'] }[site.form] ?? ['full_name', 'email', 'listing', 'send']
     const label = (name, text) => site.form === 'unlabelled' ? `<p>${text.split('').join('\u200b')}</p>` : `<label for="${name}">${text}</label>`
     return html(`<h2>Remove my listing</h2><form method="post" action="/optout">
@@ -41,13 +42,26 @@ ${site.form === 'terms' ? '<label><input type="checkbox" required> I agree to th
       return reply(html(more + hits.slice((at - 1) * site.perPage, at * site.perPage).map((p) => `<div class="${site.cards}"><h3><a href="/person/${p.id}">${p.name}</a></h3><p>Age ${p.age}</p><p>${p.city}, ${p.state}</p>${p.relative ? `<p>Related to ${p.relative}</p>` : ''}</div>`).join('')))
     }
     if (url.pathname === '/confirm') { site.confirmed = url.searchParams.get('k'); return reply(html('<p>Thank you, your request has been received.</p>')) }
-    if (url.pathname !== '/optout') return reply(html('<p>Nothing here</p>'), 404)
+    if (!['/optout', '/records', '/remove', '/code'].includes(url.pathname)) return reply(html('<p>Nothing here</p>'), 404)
     if (req.method === 'GET') return reply(form())
     let body = ''
     req.on('data', (d) => { body += d })
     req.on('end', () => {
       const given = Object.fromEntries(new URLSearchParams(body))
+      const thanks = '<p>Thank you. Your request has been received.</p>'
+      if (url.pathname === '/records') {
+        const hits = site.people.filter((p) => p.name.toLowerCase() === `${given.first} ${given.last}`.toLowerCase())
+        return reply(html(hits.length ? hits.map((p) => `<div class="record"><b>${p.name}</b><p>${p.city}, ${p.state}</p><form method="post" action="/remove"><input type="hidden" name="id" value="${p.id}"><button>Remove my data</button></form></div>`).join('') : '<p>No data was found</p>'))
+      }
+      if (url.pathname === '/code') {
+        site.codes = [...site.codes ?? [], given.code]
+        if (given.code !== '482913') return reply(html('<p role="alert">Wrong code</p>'))
+        site.people = site.people.filter((p) => p.name !== 'Riley Sample')
+        return reply(html(thanks))
+      }
       site.sent.push(given)
+      if (url.pathname === '/remove') { site.people = site.people.filter((p) => String(p.id) !== given.id); return reply(html(thanks)) }
+      if (site.answer === 'code') return reply(html('<p>We emailed you a code.</p><form method="post" action="/code"><label>Enter the code <input name="code"></label><button>Verify</button></form>'))
       if (site.form === 'captcha' && !given['g-recaptcha-response']) return reply(form().replace('<form', '<p role="alert">Show us you are a person</p><form'))
       if (site.answer === 'hang') return // takes the request and never answers
       if (site.answer === 'error') return reply(form().replace('<form', '<p role="alert">Something is wrong with your request</p><form'))

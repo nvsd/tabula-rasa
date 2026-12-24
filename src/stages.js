@@ -1,6 +1,6 @@
 // One request to one site, from looking for the listing to proving it is gone. Each stage reads the request's
 // row, does one thing and writes the row back. queue.js then plans whatever the row says comes next.
-import { inPage, lookUp, runScript } from '../engine/run.js'
+import { inPage, lookUp, pressSearch, runScript } from '../engine/run.js'
 import { nextCheck, takedownStatus } from '../engine/takedown.js'
 import { capture, withPage } from './browser-page.js'
 import { passCheck } from './captcha.js'
@@ -9,13 +9,14 @@ import { event } from './events.js'
 import * as law from './legal.js'
 import { canEmail, letter } from './letter.js'
 import { noteObstacle } from './obstacles.js'
-import { current, hold, lostTrial, pause, recordRun, sameTerms, stopSite, unblocked, won } from './scripts.js'
-import { press } from './submit.js'
+import { current, hold, lostTrial, noteTerms, pause, recordRun, unblocked, won } from './scripts.js'
+import { look, press } from './submit.js'
 import { needPerson } from './tasks.js'
 import { DAY, later } from './time.js'
 import { open, scrub, seal } from './vault.js'
 
-const MAX_TRIES = 3, MAX_CYCLES = 3, MAX_BLOCKS = 4, SEARCH_AGAIN = 90 * DAY
+const MAX_TRIES = 3, SEARCH_AGAIN = 90 * DAY
+const JOB = 13 * 60000 // Cloudflare ends a job after 15 minutes, and there is some tidying up to do
 export const keyOf = (r) => `${r.id}:${r.cycle}`
 
 export async function load(ctx, id, ...statuses) {
@@ -40,7 +41,7 @@ async function search(ctx, page, script, who, options = {}) {
   if (out.status === 'ready' && !out.records.length) out = { status: 'broken', reason: 'the search no longer finds a name it always lists' }
   if (out.status === 'ready') out = await lookUp(page, script.body, who, { settle })
   await recordRun(ctx, script, { part: 'search', status: out.status, reason: out.reason, ms: Date.now() - start, ...options })
-  if (out.status === 'blocked') await hold(ctx, script.site, out.reason)
+  if (out.status === 'blocked') out.blocks = await hold(ctx, script.site, out.reason)
   if (out.status === 'broken') await pause(ctx, script, 'search', out.reason)
   if (out.status === 'ready') { await unblocked(ctx, script.site); await won(ctx, script, 'search') }
   return out
@@ -50,8 +51,11 @@ export async function find(ctx, id) {
   const it = await load(ctx, id, 'finding')
   if (!it) return
   const { r, person, who, script } = it
-  if (!script.body.search) return needPerson(ctx, r, 'find_listing', 'This site has no automatic search yet, so someone has to look for the listing')
-  const out = await withPage(ctx, (page) => search(ctx, page, script, who))
+  const goAhead = (why) => listed(ctx, it, {}, `${why}, so the request goes out without knowing whether they are listed`)
+  if (!script.body.search) return goAhead('This site cannot be searched')
+  const out = await withPage(ctx, r.site, (page) => search(ctx, page, script, who))
+  if (out.status === 'refused_state') return goAhead(`The search does not cover ${person.state}`)
+  if (out.status === 'blocked' && out.blocks > 1 && canEmail(ctx, script)) return goAhead('The site keeps blocking our browser')
   if (out.status !== 'ready') return
   const all = [...out.records].sort((a, b) => b.sameStreet - a.sameStreet)
   const strong = [...new Map(all.filter((x) => x.strong).map((x) => [x.url ?? x.text, x])).values()]
@@ -59,13 +63,19 @@ export async function find(ctx, id) {
   const home = strong.filter((x) => x.sameStreet)
   if (home.length === 1) return listed(ctx, it, { ...home[0], others: strong.filter((x) => x !== home[0]).map(idOf) }, 'Found the listing, at the same street address')
   if (strong.length === 1 && out.complete) return listed(ctx, it, { ...strong[0], others: [] }, 'Found the listing')
-  if (possible.length) {
-    await update(ctx, r, { sealed_candidates: seal(ctx.config.masterKey, person, possible.slice(0, 50)) })
-    return needPerson(ctx, r, 'choose_match', `${possible.length} listings could be this person`)
-  }
+  if (possible.length) return askWhich(ctx, it, possible)
   if (!out.complete) return needPerson(ctx, r, 'find_listing', 'The site has more people with this name than it lets us read')
+  await notListed(ctx, r)
+}
+
+async function notListed(ctx, r) {
   await update(ctx, r, { status: 'not_listed', next_at: later(ctx.now(), SEARCH_AGAIN) })
   await event(ctx, 'info', 'not_listed', 'Not listed, so nothing was sent. Looking again in 90 days', { site: r.site, request: r.id })
+}
+
+async function askWhich(ctx, { r, person }, list) {
+  await update(ctx, r, { sealed_candidates: seal(ctx.config.masterKey, person, list) })
+  await needPerson(ctx, r, 'choose_match', `${list.length} listings could be this person`)
 }
 
 export const idOf = (x) => x.url ?? x.text
@@ -80,25 +90,25 @@ export async function submit(ctx, id) {
   const it = await load(ctx, id, 'ready')
   if (!it) return
   const { r, person, who, script } = it
-  const permit = law.request(r, person, script.body.asks)
-  if (!law.weMaySend(permit)) return needPerson(ctx, r, 'customer_must_send', `In ${person.state} the customer has to send this request themselves`)
   const listing = open(ctx.config.masterKey, person, r.sealed_listing)
   const data = { ...who, listingUrl: listing?.url ?? undefined, ...(ctx.config.mailDomain && { email: `${r.id}@${ctx.config.mailDomain}` }) }
-  if (!listing?.url && script.body.steps.some((s) => s.field === 'listingUrl' && !s.optional)) return needPerson(ctx, r, 'find_listing', 'The form asks for the address of the listing')
+  if (!listing?.url && script.body.steps.some((s) => s.field === 'listingUrl' && !s.optional)) return noForm(ctx, it, 'find_listing', 'The form asks for the address of the listing')
 
-  return withPage(ctx, async (page) => {
+  return withPage(ctx, r.site, async (page) => {
     const start = Date.now()
-    const out = await runScript(page, script.body, data, { settle: ctx.config.settle })
+    const { acceptTerms, settle } = ctx.config
+    const out = await runScript(page, script.body, data, { settle, accepted: { plain: ['plain'], all: [script.site] }[acceptTerms] })
     await recordRun(ctx, script, { part: 'form', status: out.status, reason: out.reason, ms: Date.now() - start })
     if (out.status === 'broken') return pause(ctx, script, 'form', out.reason)
     if (out.status === 'blocked') {
       const blocks = await hold(ctx, r.site, out.reason)
-      return blocks >= MAX_BLOCKS ? noForm(ctx, it, 'blocked', 'The site keeps blocking our browser') : undefined
+      return blocks > 1 && canEmail(ctx, script) ? noForm(ctx, it, 'blocked', 'The site keeps blocking our browser') : undefined
     }
     await unblocked(ctx, r.site)
-    if (!await sameTerms(ctx, script, out.terms)) return
+    await noteTerms(ctx, script, out.terms)
+    if (out.status === 'refused_state') return noForm(ctx, it, 'refused_state', out.reason)
     if (out.status === 'needs_customer') return noForm(ctx, it, /agreement|terms/.test(out.reason) ? 'terms' : 'not_accepted', out.reason)
-    const button = out.done.at(-1).selector
+    let button = out.done.at(-1).selector
     if (out.captcha && !out.captcha.solved) {
       await noteObstacle(ctx, r.site, 'captcha', keyOf(r), 'The form has a check that is meant for people')
       const check = await passCheck(ctx, page, { r, person, script, button, who: data })
@@ -107,7 +117,12 @@ export async function submit(ctx, id) {
       if (check === 'left') return await claimSend(ctx, r, 'form') ? pressed(ctx, it, { result: 'unclear', reason: 'the form was gone after the human check' }) : undefined
     }
     const refused = await inPage(page, 'refused', button)
-    if (refused) return tryAgain(ctx, r, `the form does not accept: ${refused}`)
+    if (refused) return tryAgain(ctx, it, `the form does not accept: ${refused}`)
+
+    if (script.body.after === 'choose_record') {
+      button = await pickRecord(ctx, page, it, button, listing)
+      if (!button) return
+    }
 
     // Written down before the click. If anything dies from here on, the request is treated as maybe sent and is
     // never clicked again. The recheck decides what really happened.
@@ -115,13 +130,67 @@ export async function submit(ctx, id) {
     let answer
     try { answer = await press(page, button, ctx.config.settle) } catch (error) { answer = { result: 'unclear', reason: scrub(error, Object.values(who)) } }
     await recordRun(ctx, script, { part: 'submit', status: answer.result, reason: answer.reason })
-    const image = await capture(ctx, page, { person, request: r.id, site: r.site, label: 'After sending', secrets: Object.values(data) })
+    const typing = script.body.after === 'email_code' && ctx.config.mailDomain && !['rejected', 'refused_state'].includes(answer.result)
+    const image = !typing && await capture(ctx, page, { person, request: r.id, site: r.site, label: 'After sending', secrets: Object.values(data) })
     if (answer.result === 'accepted') await won(ctx, script, 'form')
     if (answer.result === 'rejected') await lostTrial(ctx, script, answer.reason)
-    if (await stoppedWorking(ctx, script)) await stopSite(ctx, r.site, 'it stopped accepting requests that used to work')
-    if (answer.result === 'rejected') return tryAgain(ctx, r, answer.reason)
-    return pressed(ctx, { r, person, script }, answer, image)
+    if (await stoppedWorking(ctx, script)) await event(ctx, 'alert', 'stopped_accepting', 'The site has stopped confirming requests, which it used to do. The form still fills in, so a repair cannot see why', { site: r.site })
+    if (answer.result === 'rejected') return tryAgain(ctx, it, answer.reason)
+    if (typing) return typeCode(ctx, page, it, start + JOB)
+    return pressed(ctx, it, answer, image)
   })
+}
+
+// The form only searched. Finds this person among the records it shows, and returns the button that removes theirs.
+async function pickRecord(ctx, page, it, button, listing) {
+  const { r, person, who, script } = it
+  const got = await pressSearch(page, script.body, button, who)
+  if (got.status === 'blocked') { await hold(ctx, r.site, got.reason); return }
+  if (got.status === 'broken') { await noForm(ctx, it, 'choose_record', 'The site did not show any records we could read'); return }
+  const only = (list) => list.length === 1 ? list[0] : undefined
+  const strong = got.records.filter((x) => x.strong)
+  const mine = got.records.find((x) => listing && idOf(x) === idOf(listing)) ?? only(strong.filter((x) => x.sameStreet)) ?? only(strong)
+  if (mine && await inPage(page, 'choose', { card: got.card, button: script.body.search?.button }, mine.at)) return '[data-chosen]'
+  if (mine) await noForm(ctx, it, 'choose_record', 'The site shows the record, but no way to pick it')
+  else if (got.records.length) await askWhich(ctx, it, got.records)
+  else await notListed(ctx, r)
+}
+
+// The site emails a code and waits for it on the same page, so the page stays open until the code is here
+async function typeCode(ctx, page, it, until) {
+  const { r, person, who } = it
+  const about = { site: r.site, request: r.id }
+  await addEvidence(ctx.db, { request: keyOf(r), site: r.site, at: ctx.now(), kind: 'started' })
+  await waitForEmail(ctx, r, 'code')
+  let code
+  while (!code && Date.now() < until) {
+    await page.waitForTimeout(1000)
+    await inPage(page, 'blocked') // a browser that hears nothing for a minute is closed
+    const { sealed_confirm } = await ctx.db.one('SELECT sealed_confirm FROM requests WHERE id = ?', r.id)
+    code = open(ctx.config.masterKey, person, sealed_confirm)?.code
+  }
+  if (!code) return event(ctx, 'warn', 'code_late', 'The code has not arrived yet. When it does, the request starts again', about)
+  await update(ctx, r, { sealed_confirm: null })
+  const box = await inPage(page, 'codeBox')
+  if (!box) return needPerson(ctx, r, 'email_step', 'The code arrived, but the page has no place for it')
+  await page.locator('[data-code]').click()
+  await page.keyboard.type(code)
+  let answer
+  if (box.button) answer = await press(page, '[data-code-button]', ctx.config.settle)
+  else {
+    const before = await inPage(page, 'said')
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(ctx.config.settle)
+    answer = await look(page, before, '[data-code]')
+  }
+  const image = await capture(ctx, page, { person, request: r.id, site: r.site, label: 'After the code', secrets: [...Object.values(who), code] })
+  if (answer.result === 'rejected') return needPerson(ctx, r, 'email_step', 'The site did not accept the emailed code')
+  return sent(ctx, it, answer.result === 'accepted' ? 'submitted' : 'maybe_submitted', image, answer.reason)
+}
+
+async function waitForEmail(ctx, r, what) {
+  await update(ctx, r, { status: 'waiting_email', next_at: later(ctx.now(), 3 * DAY) })
+  await event(ctx, 'info', 'waiting_email', `Started. Waiting for the email with the ${what} that finishes it`, { site: r.site, request: r.id })
 }
 
 const claimSend = async (ctx, r, route) => {
@@ -154,34 +223,34 @@ export async function pressed(ctx, { r, person, script }, answer, image) {
     return needPerson(ctx, r, 'refused_state', `The site only takes requests from some states, and ${person.state} is not one of them`)
   }
   if (r.route === 'email') return sent(ctx, { r, person, script }, 'emailed')
-  if (script.body.after === 'sent') return sent(ctx, { r, person, script }, answer.result === 'accepted' ? 'submitted' : 'maybe_submitted', image, answer.reason)
+  if (['sent', 'choose_record'].includes(script.body.after)) return sent(ctx, { r, person, script }, answer.result === 'accepted' ? 'submitted' : 'maybe_submitted', image, answer.reason)
   await addEvidence(ctx.db, { request: keyOf(r), site: r.site, at: ctx.now(), kind: 'started', file: image })
   if (script.body.after === 'email_link' && ctx.config.mailDomain) {
-    await update(ctx, r, { status: 'waiting_email', next_at: later(ctx.now(), 3 * DAY) })
-    return event(ctx, 'info', 'waiting_email', 'Started. Waiting for the email with the link that finishes it', about)
+    return waitForEmail(ctx, r, 'link')
   }
-  const next = { email_link: ['email_step', 'The site emails a link that finishes the request, and there is no mail address set up to receive it'], email_code: ['email_step', 'The site emails a code to type in, which the pipeline cannot do yet'], choose_record: ['choose_record', 'The site shows a list to pick from, which the pipeline cannot do yet'] }
-  return needPerson(ctx, r, ...next[script.body.after])
+  return needPerson(ctx, r, 'email_step', ctx.config.mailDomain ? 'The browser stopped before the emailed code could be typed in' : 'The site emails something that finishes the request, and there is no mail address set up to receive it')
 }
 
 export async function sent(ctx, { r, person, script }, kind, image, reason) {
   const at = ctx.now()
   await addEvidence(ctx.db, { request: keyOf(r), site: r.site, at, kind, file: image })
-  const permit = law.send(law.request(r, person, script.body.asks), at, 'us')
+  const permit = law.send(law.request(r, person, script.body.asks), at)
   await update(ctx, r, { status: 'watching', proof: 'submitted', submitted_at: at, next_at: nextCheck({ submittedAt: at }), law: permit && JSON.stringify(permit), law_due: law.lateFrom(permit) })
   const text = { submitted: 'Sent, and the site confirmed it', emailed: 'Emailed the request to the site', maybe_submitted: `Sent, but the site did not clearly confirm it${reason ? ` (${reason})` : ''}. The recheck will show`, sent_by_person: 'Finished by a person' }[kind]
   await event(ctx, 'info', kind, `${text}. First recheck in 3 days`, { site: r.site, request: r.id, ...(permit?.due && { answerDue: permit.due }) })
 }
 
-async function tryAgain(ctx, r, reason) {
+async function tryAgain(ctx, it, reason) {
+  const { r } = it
   const tries = r.tries + 1
   await update(ctx, r, { status: 'ready', submitting_at: null, tries })
   await event(ctx, 'warn', 'not_accepted', `The site did not accept the form: ${reason}`, { site: r.site, request: r.id, tries })
-  if (tries >= MAX_TRIES) await needPerson(ctx, r, 'not_accepted', `The site refused the form ${tries} times: ${reason}`)
+  if (tries >= MAX_TRIES) await noForm(ctx, it, 'not_accepted', `The site refused the form ${tries} times: ${reason}`)
 }
 
-// The form still fills in fine, but the site has stopped saying yes. A repair cannot see that, so it stops here.
+// The form still fills in fine, but the site has stopped saying yes. Said once a day.
 async function stoppedWorking(ctx, script) {
+  if (await ctx.db.one("SELECT 1 FROM events WHERE kind = 'stopped_accepting' AND site = ? AND at > ?", script.site, later(ctx.now(), -DAY))) return false
   const runs = await ctx.db.all("SELECT status FROM runs WHERE site = ? AND part = 'submit' AND status <> 'refused_state' ORDER BY id DESC LIMIT 15", script.site)
   const good = (list) => list.filter((x) => x.status === 'accepted').length
   return runs.length >= 10 && good(runs.slice(0, 5)) === 0 && good(runs.slice(5)) / (runs.length - 5) >= 0.6
@@ -191,8 +260,13 @@ export async function openLink(ctx, id) {
   const it = await load(ctx, id, 'waiting_email')
   if (!it?.r.sealed_confirm) return
   const { r, person, who } = it
-  return withPage(ctx, async (page) => {
-    await page.goto(open(ctx.config.masterKey, person, r.sealed_confirm), { waitUntil: 'domcontentloaded', timeout: 45000 })
+  const { link } = open(ctx.config.masterKey, person, r.sealed_confirm)
+  if (!link) { // a code that came after its page was closed, so nothing was finished and it can safely start again
+    await update(ctx, r, { sealed_confirm: null, tries: r.tries + 1, status: 'ready', submitting_at: null })
+    return r.tries >= MAX_TRIES ? needPerson(ctx, r, 'email_step', `The emailed code came too late ${r.tries} times`) : undefined
+  }
+  return withPage(ctx, r.site, async (page) => {
+    await page.goto(link, { waitUntil: 'domcontentloaded', timeout: 45000 })
     await page.waitForTimeout(ctx.config.settle)
     const { thanks } = await inPage(page, 'said')
     const image = await capture(ctx, page, { person, request: r.id, site: r.site, label: 'Confirmation link', secrets: Object.values(who) })
@@ -212,10 +286,14 @@ export async function check(ctx, id) {
     return event(ctx, 'warn', 'cannot_verify', 'This site has no automatic search yet, so we cannot prove whether the listing is gone', about)
   }
   const known = open(ctx.config.masterKey, person, r.sealed_listing)
-  const { out, image } = await withPage(ctx, async (page) => {
+  const { out, image } = await withPage(ctx, r.site, async (page) => {
     const out = await search(ctx, page, script, who)
     return { out, image: out.status === 'ready' && await capture(ctx, page, { person, request: r.id, site: r.site, label: 'Recheck', secrets: Object.values(who) }) }
   })
+  if (out.status === 'refused_state') {
+    await update(ctx, r, { proof: 'cannot_verify', next_at: later(ctx.now(), SEARCH_AGAIN) })
+    return event(ctx, 'warn', 'cannot_verify', `The search does not cover ${person.state}, so we cannot prove whether the listing is gone`, about)
+  }
   if (out.status === 'blocked') return // the site is on hold, and this check runs when that ends
   const at = ctx.now()
   if (out.status === 'broken') {
@@ -223,7 +301,9 @@ export async function check(ctx, id) {
     return update(ctx, r, { next_at: later(at, DAY) })
   }
   // A namesake is not a sign that the listing is still up. A new listing that fits is, unless it is a known namesake.
-  const hit = out.records.find((x) => known && idOf(x) === idOf(known)) ?? (known?.others && out.records.find((x) => x.strong && !known.others.includes(idOf(x))))
+  // When the request went out without a known listing, anyone who fits may be them.
+  const others = known && idOf(known) ? known.others : []
+  const hit = out.records.find((x) => known && idOf(x) === idOf(known)) ?? (others && out.records.find((x) => x.strong && !others.includes(idOf(x))))
   if (!hit && !out.complete) {
     await update(ctx, r, { proof: 'cannot_verify', next_at: later(at, SEARCH_AGAIN) })
     return event(ctx, 'warn', 'cannot_verify', 'The site has more people with this name than it lets us read, so we cannot prove whether the listing is gone', about)
@@ -236,7 +316,10 @@ export async function check(ctx, id) {
   if (proof === 'verified_gone') return update(ctx, r, { law: law.removed(r.law, at), law_due: null })
   if (!['came_back', 'still_public'].includes(proof)) return
   await event(ctx, 'warn', proof, proof === 'came_back' ? 'The listing came back' : 'Still public after 45 days', about)
-  if (r.cycle >= MAX_CYCLES) return needPerson(ctx, r, 'keeps_returning', `Sent ${r.cycle} times and the listing is still public. A complaint may be the next step`)
+  if (r.cycle % 3 === 0) {
+    await noteObstacle(ctx, r.site, 'keeps_returning', keyOf(r), `Sent ${r.cycle} times and the listing is still public`)
+    await event(ctx, 'alert', 'keeps_returning', `Sent ${r.cycle} times and the listing is still public. Sending again, and a complaint may be the next step`, about)
+  }
   await update(ctx, r, { cycle: r.cycle + 1, tries: 0, submitted_at: null, submitting_at: null, next_at: null, law: null, law_due: null })
   await listed(ctx, it, { ...hit, others: known?.others }, `Sending it again (round ${r.cycle})`)
 }

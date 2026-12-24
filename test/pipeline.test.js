@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { pretendBroker } from '../dev/pretend-broker.js'
 import { pick } from '../src/agents.js'
 import { broken, head } from '../src/evidence.js'
-import { receive } from '../src/mail.js'
+import { emailedCode, receive } from '../src/mail.js'
 import { PERMISSION, addPerson, forget } from '../src/people.js'
 import { answerTask } from '../src/tasks.js'
 import { later } from '../src/time.js'
@@ -194,12 +194,13 @@ test('one job at a time per site', async () => {
   assert.equal(await claim(p.db, p.ctx.now()), undefined)
 })
 
-test('a listing that comes back is sent again, and after three rounds a person decides', async () => {
+test('a listing that stays up is sent again every round, and somebody is told after three', async () => {
   const { p, site } = await start({ change: { removes: false } })
   await p.settle()
-  for (let i = 0; i < 12; i++) await p.pass(15)
-  assert.equal(site.sent.length, 3)
-  assert.equal((await p.task()).kind, 'keeps_returning')
+  for (let i = 0; i < 13; i++) await p.pass(15)
+  assert.equal(site.sent.length, 5)
+  assert.equal(await p.task(), undefined)
+  assert.equal((await p.events('keeps_returning')).length, 1)
   assert.ok((await p.events('overdue')).length >= 1)
 })
 
@@ -274,4 +275,93 @@ test('nothing personal is stored in the open, and forgetting someone makes it un
   assert.equal(await broken(p.db), null)
   await p.pass(30)
   assert.equal((await p.request('pretend')).status, 'stopped')
+})
+
+const mailTo = (r, text) => `From: broker@x.example\r\nTo: ${r.id}@mail.example\r\nSubject: Your request\r\nContent-Type: text/plain\r\n\r\n${text}`
+
+test('a form that only searches is used to find, remove and recheck a record', async () => {
+  const script = {
+    after: 'choose_record', search: { card: ['.record'], name: 'b', none: 'No data was found', control: { firstName: 'John', lastName: 'Smith', city: 'Austin', state: 'TX' } },
+    steps: [{ op: 'fill', find: ['#first'], means: 'first name', field: 'firstName' }, { op: 'fill', find: ['#last'], means: 'last name', field: 'lastName' }, { op: 'submit', find: ['#look'], means: 'search' }],
+  }
+  const { p, site } = await start({ change: { form: 'pick' }, script })
+  site.people.push({ id: 7, name: 'Riley Sample', age: 40, city: 'Fresno', state: 'CA' })
+  await p.settle()
+  assert.deepEqual(site.sent, [{ id: '2' }])
+  await p.pass(3); await p.pass(45)
+  assert.equal((await p.request('pretend')).proof, 'verified_gone')
+  assert.equal(site.sent.length, 1)
+
+  // Nobody wrote down what the records look like, so they are worked out from the name
+  const plain = await start({ change: { form: 'pick' }, script: { ...script, search: undefined } })
+  await plain.p.settle()
+  assert.deepEqual(plain.site.sent, [{ id: '2' }])
+  await addPerson(plain.p.ctx, { ...RILEY, firstName: 'Nobody' }, PERMISSION)
+  await plain.p.ctx.db.run("UPDATE requests SET status = 'stopped' WHERE status = 'watching'")
+})
+
+test('an emailed code is typed into the page that asked for it', async () => {
+  const { p, site } = await start({ change: { answer: 'code' }, script: { after: 'email_code' }, config: { mailDomain: 'mail.example' }, who: null })
+  await addPerson(p.ctx, RILEY, PERMISSION)
+  const running = p.settle()
+  let r
+  while ((r = await p.request('pretend')).status !== 'waiting_email') await new Promise((done) => setTimeout(done, 50))
+  await receive(p.ctx, `${r.id}@mail.example`, mailTo(r, 'Your verification code is 482913. It works for 10 minutes. Call 555-0100 for help.'))
+  await running
+  assert.deepEqual(site.codes, ['482913'])
+  assert.equal(site.sent.length, 1)
+  r = await p.request('pretend')
+  assert.deepEqual([r.status, r.proof, r.sealed_confirm], ['watching', 'submitted', null])
+  assert.equal(await p.task(), undefined)
+})
+
+test('codes are read from emails, and other numbers are not', () => {
+  assert.equal(emailedCode('Your code: 1234'), '1234')
+  assert.equal(emailedCode('Use passcode AB12CD to finish. © 2026 Example'), 'AB12CD')
+  assert.equal(emailedCode('Code: 772211\nRequested in 2026'), '772211')
+  assert.equal(emailedCode('Thanks for writing. Our office is at 1200 Main Street, 94105'), null)
+})
+
+test('a site that cannot be searched still gets the request, and an email from a site does not hold up the rechecks', async () => {
+  const steps = [{ op: 'fill', find: ['#full_name'], means: 'full name', field: 'fullName' }, { op: 'fill', find: ['#email'], means: 'email', field: 'email' }, { op: 'fill', find: ['#listing'], means: 'listing', text: 'my listing' }, { op: 'submit', find: ['#send'], means: 'send' }]
+  const { p, site } = await start({ script: { search: undefined, steps }, config: { mailDomain: 'mail.example' } })
+  await p.settle()
+  assert.equal(site.sent.length, 1)
+  let r = await p.request('pretend')
+  assert.equal(r.status, 'watching')
+  await receive(p.ctx, `${r.id}@mail.example`, mailTo(r, 'We are looking into it.'))
+  const task = await p.task()
+  assert.equal(task.kind, 'read_email')
+  assert.equal((await p.request('pretend')).status, 'watching')
+  await answerTask(p.ctx, task.id, 'wait')
+  await p.pass(3)
+  assert.equal((await p.request('pretend')).proof, 'cannot_verify')
+})
+
+test('a site that keeps blocking the browser gets an email instead, when that is on', async () => {
+  const mails = []
+  const { p } = await start({ change: { blocked: true }, script: { email: 'privacy@broker.example' }, config: { mailDomain: 'mail.example', sendEmail: true }, sendEmail: async (m) => { mails.push(m) } })
+  for (let i = 0; i < 6; i++) await p.pass(1.1)
+  assert.equal(mails.length, 1)
+  assert.equal((await p.request('pretend')).status, 'watching')
+})
+
+test('terms are accepted only as far as the setting says', async () => {
+  const script = { steps: [{ op: 'fill', find: ['#full_name'], means: 'full name', field: 'fullName' }, { op: 'fill', find: ['#email'], means: 'email', field: 'email' }, { op: 'fill', find: ['#listing'], means: 'listing', field: 'listingUrl' }, { op: 'terms', find: ['input[type=checkbox]'], means: 'terms' }, { op: 'submit', find: ['#send'], means: 'send' }] }
+  for (const [acceptTerms, sent] of [['none', 0], ['plain', 0], ['all', 1]]) { // these terms include arbitration
+    const { p, site } = await start({ change: { form: 'terms' }, script, config: { acceptTerms } })
+    await p.settle()
+    assert.equal(site.sent.length, sent, acceptTerms)
+  }
+})
+
+test('a job that keeps failing is never given up, and somebody is told', async () => {
+  const { p, site } = await start()
+  const { open: openPage } = p.ctx.browser
+  p.ctx.browser.open = async () => { throw new Error('no browser') }
+  for (let i = 0; i < 8; i++) await p.pass(0.3)
+  assert.ok((await p.events('job_failed')).length >= 1)
+  p.ctx.browser.open = openPage
+  await p.pass(0.3)
+  assert.equal(site.sent.length, 1)
 })

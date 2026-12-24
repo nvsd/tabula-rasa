@@ -7,7 +7,8 @@ import infotracer from './sites/infotracer.json' with { type: 'json' }
 import kidslivesafe from './sites/kidslivesafe.json' with { type: 'json' }
 import mylife from './sites/mylife.json' with { type: 'json' }
 import propertyrecord from './sites/propertyrecord.json' with { type: 'json' }
+import spokeo from './sites/spokeo.json' with { type: 'json' }
 import thatsthem from './sites/thatsthem.json' with { type: 'json' }
 import whitepages from './sites/whitepages.json' with { type: 'json' }
 
-export const SITES = [checkpeople, floridaparcels, gladiknow, idcrawl, infotracer, kidslivesafe, mylife, propertyrecord, thatsthem, whitepages]
+export const SITES = [checkpeople, floridaparcels, gladiknow, idcrawl, infotracer, kidslivesafe, mylife, propertyrecord, spokeo, thatsthem, whitepages]

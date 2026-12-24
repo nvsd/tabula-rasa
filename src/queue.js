@@ -4,7 +4,7 @@ import { event } from './events.js'
 import { DAY, HOUR, later } from './time.js'
 import { scrub } from './vault.js'
 
-export const MAX_ATTEMPTS = 5
+export const WORRYING = 5 // failures in a row before somebody is told
 const LEASE = 15 * 60000 // the longest Cloudflare lets one job run
 const backoff = (attempt) => Math.min(2 ** attempt * 60000, 6 * HOUR)
 
@@ -24,12 +24,11 @@ export const waiting = async (db, now) => (await db.one(`SELECT count(DISTINCT j
 
 export const finish = (db, job, now) => db.run("UPDATE jobs SET state = 'done', finished_at = ?, error = NULL WHERE id = ? AND attempts = ? AND state = 'running'", now, job.id, job.attempts)
 
-// Returns true when the job has run out of attempts
+// A failed job is always tried again, less often each time. Returns true when it is time to tell somebody.
 export async function fail(db, job, now, error) {
-  const dead = job.attempts >= MAX_ATTEMPTS
-  await db.run("UPDATE jobs SET state = ?, run_at = ?, error = ?, finished_at = ?, lease_until = NULL WHERE id = ? AND attempts = ? AND state = 'running'",
-    dead ? 'dead' : 'queued', later(now, backoff(job.attempts)), scrub(error), dead ? now : null, job.id, job.attempts)
-  return dead
+  await db.run("UPDATE jobs SET state = 'queued', run_at = ?, error = ?, lease_until = NULL WHERE id = ? AND attempts = ? AND state = 'running'",
+    later(now, backoff(job.attempts)), scrub(error), job.id, job.attempts)
+  return job.attempts === WORRYING
 }
 
 export const lost = (db, now) => db.all("SELECT * FROM jobs WHERE state = 'running' AND lease_until < ?", now)
@@ -48,6 +47,6 @@ export async function plan(ctx) {
   ])
 }
 
-export async function jobDied(ctx, job, error) {
-  await event(ctx, 'alert', 'job_failed', `The ${job.kind} job failed ${job.attempts} times: ${scrub(error)}`, { site: job.site, request: ['heal', 'probe'].includes(job.kind) ? null : job.subject })
+export async function keepsFailing(ctx, job, error) {
+  await event(ctx, 'alert', 'job_failed', `The ${job.kind} job failed ${job.attempts} times and will be tried again: ${scrub(error)}`, { site: job.site, request: ['heal', 'probe'].includes(job.kind) ? null : job.subject })
 }

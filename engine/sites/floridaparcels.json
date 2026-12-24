@@ -1,7 +1,7 @@
 {
   "id": "floridaparcels",
   "name": "FloridaParcels",
-  "version": 1,
+  "version": 2,
   "start": "https://floridaparcels.com/redaction/",
   "hosts": [
     "floridaparcels.com"
@@ -9,6 +9,21 @@
   "submitDoes": "sends the redaction request",
   "after": "sent",
   "asks": "opt_out",
+  "search": {
+    "url": "https://floridaparcels.com/search/owner/?s_ownn_co_no=0&s_ownn={lastName}%2C+{firstName}&v=",
+    "space": "+",
+    "card": [
+      "#property_listing tr:has(td a)"
+    ],
+    "name": "td:nth-child(3)",
+    "most": 1000,
+    "control": {
+      "firstName": "John",
+      "lastName": "Smith",
+      "city": "Tampa",
+      "state": "FL"
+    }
+  },
   "steps": [
     {
       "op": "fill",
