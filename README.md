@@ -37,7 +37,7 @@ The pipeline never hides that it is an automated browser.
 
 A new installation only collects. Every site is searched and its form rehearsed with made-up details, and nothing is sent, until someone presses **Start sending** on the dashboard. **Only collect** goes back.
 
-Whatever gets in the way becomes one row per site on the **Bumps** page: terms, CAPTCHAs, blocks, emailed codes, sites without a search, refusals. Each keeps the page's text and picture. Terms also keep the exact wording and a copy of every document they link to. The model sums it up, and you can ask it questions. Any quote it gives that is not in the saved text is left out. It never sees a customer's details.
+Whatever gets in the way becomes one row per site on the **Bumps** page: terms, CAPTCHAs, blocks, emailed codes, sites without a search, refusals. Each keeps the page's text and picture. Visits with made-up details never tick a box that accepts terms. Terms also keep the exact wording and a copy of every document they link to. The model sums it up, and you can ask it questions. Any quote it gives that is not in the saved text is left out. It never sees a customer's details.
 
 Terms are accepted or refused per site, for the wording you looked at. Accepting restarts the requests that were waiting. If the wording on the form changes, those requests stop and it needs a new decision. If only a linked document changes, you get an alert and the decision stands.
 

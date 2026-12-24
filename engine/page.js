@@ -145,7 +145,8 @@ export function pageEngine() {
     return [...document.forms].map(walk).join('\n') || walk(document.body) // some pages have fields but no form
   }
 
-  const run = (script, data, accepted = []) => {
+  // A rehearsal finds the box that accepts terms but leaves it alone, whatever has been decided about them
+  const run = (script, data, accepted = [], rehearsal = false) => {
     const flags = { terms: [], captcha: null }
     const done = []
     const stop = (status, extra = {}) => ({ status, done, ...flags, ...extra })
@@ -159,7 +160,7 @@ export function pageEngine() {
       unread: t.links.filter((l) => !known(l)),
     }))
     flags.captcha = captcha()
-    const mayAccept = accepted.includes(script.id)
+    const mayAccept = !rehearsal && accepted.includes(script.id)
     let waitingForTerms = false
     for (const [i, step] of script.steps.entries()) {
       const hit = find(step.find)
@@ -185,7 +186,7 @@ export function pageEngine() {
         done.push({ op: step.op, selector })
         const undeclared = flags.terms.filter((t) => t.how === 'checkbox').length > script.steps.filter((s) => s.op === 'terms').length
         if (undeclared) return stop('needs_customer', { reason: 'The form asks for an agreement that nobody has decided about yet' })
-        if (waitingForTerms) return stop('needs_customer', { reason: 'the form only works if its terms are accepted' })
+        if (waitingForTerms && !rehearsal) return stop('needs_customer', { reason: 'the form only works if its terms are accepted' })
         return stop('ready', { reason: 'filled in and stopped before the button' })
       }
       done.push({ op: step.op, selector })

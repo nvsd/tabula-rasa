@@ -11,7 +11,7 @@ import { HOUR, later } from './time.js'
 
 const WAITS = [1, 6, 24]
 const NOBODY = { firstName: 'Zzyxqa', lastName: 'Qwvbnop', city: 'Austin', state: 'TX', stateName: 'Texas' }
-const rehearse = (ctx, page, body) => runScript(page, body, MADE_UP, { settle: ctx.config.settle, accepted: [body.id] })
+const rehearse = (ctx, page, body) => runScript(page, body, MADE_UP, { settle: ctx.config.settle, rehearsal: true })
 
 export async function probe(ctx, site) {
   const script = await current(ctx.db, site)

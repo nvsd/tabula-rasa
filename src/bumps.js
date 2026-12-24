@@ -92,6 +92,7 @@ async function aboutUs(ctx, site) {
   const script = await ctx.db.one("SELECT body FROM scripts WHERE site = ? AND status = 'live'", site), email = script && JSON.parse(script.body).email
   return [
     await isSending(ctx.db) ? 'Removal requests are being sent.' : 'No removal request has been sent to any site yet. The service only visits the sites with made-up details, to find out what gets in the way.',
+    'Visits with made-up details fill in the form but never tick a box that accepts terms, and never press the button.',
     email ? `Instead of using the form, we can send this site a removal request by email, to ${email}.` : 'We have no email address for removal requests to this site.',
     ctx.config.mailDomain ? `We can receive the site's emails, links and codes at ${ctx.config.mailDomain}, with one address for each request.` : 'Sending and receiving email is built, with one address for each request. It waits for the owner to choose a domain.',
   ].join('\n')

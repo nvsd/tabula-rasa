@@ -56,6 +56,9 @@ test('terms are flagged, never ticked, and arbitration behind a link is reported
   assert.equal(r.status, 'needs_customer')
   assert.ok(r.terms.some((t) => t.arbitration))
   assert.equal(await page.isChecked('#acknowledge'), false)
+  const rehearsed = await runScript(page, site('checkpeople'), MADE_UP, { html: saved('checkpeople'), accepted: ['checkpeople'], rehearsal: true })
+  assert.equal(rehearsed.status, 'ready') // the box was found, and left alone
+  assert.equal(await page.isChecked('#acknowledge'), false)
   const extra = saved('gladiknow').replace('</form>', '<label><input type="checkbox"> I agree to the Terms and to binding arbitration</label></form>')
   const surprise = await runScript(page, site('gladiknow'), MADE_UP, { html: extra })
   assert.equal(surprise.status, 'needs_customer')

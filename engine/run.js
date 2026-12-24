@@ -15,7 +15,7 @@ export async function inPage(page, method, ...args) {
   try { return await Promise.race([page.evaluate(`(${pageEngine})().${method}(...${JSON.stringify(args)})`), tooLong]) } finally { clearTimeout(timer) }
 }
 
-export async function runScript(page, script, data, { accepted = [], html, settle = 3000 } = {}) {
+export async function runScript(page, script, data, { accepted = [], rehearsal = false, html, settle = 3000 } = {}) {
   const bad = problems(script)
   if (bad.length) return { status: 'broken', reason: bad.join('; '), done: [], terms: [], captcha: null }
   if (html) await page.setContent(html)
@@ -25,7 +25,7 @@ export async function runScript(page, script, data, { accepted = [], html, settl
     if (!onSite(script, page.url())) return { status: 'broken', reason: `moved to ${new URL(page.url()).hostname}`, done: [], terms: [], captcha: null }
     if ([403, 429, 503].includes(response?.status())) return { status: 'blocked', reason: `the site answered ${response.status()}`, done: [], terms: [], captcha: null }
   }
-  return inPage(page, 'run', script, data, accepted)
+  return inPage(page, 'run', script, data, accepted, rehearsal)
 }
 
 const READING = 8 * 60000 // a job may run for 15 minutes in all
@@ -86,7 +86,7 @@ export async function repair(page, script, html, { propose, data = MADE_UP, sett
   let next = structuredClone(script)
   const changes = []
   for (let round = 0; round <= script.steps.length; round++) {
-    const result = await runScript(page, next, data, { html, settle, accepted: [script.id] })
+    const result = await runScript(page, next, data, { html, settle, rehearsal: true })
     if (result.status === 'ready') {
       if (!changes.length) return null
       next.version = script.version + 1
