@@ -1,4 +1,4 @@
-// The steps where something other than plain code decides or acts. Each one is chosen by name in wrangler.jsonc, so
+// The steps where something other than plain code decides or acts. Each one is chosen by name in cloudflare.config.ts, so
 // changing an agent is: write it, add it to the list here, and set its name.
 import { cloudflare } from './agents/cloudflare-browser.js'
 import { person } from './agents/person.js'

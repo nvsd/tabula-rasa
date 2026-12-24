@@ -1,10 +1,10 @@
 // npm run demo: the whole pipeline on this machine, against pretend brokers and with made-up people.
 // Open http://localhost:8787 and sign in with the password it prints. Nothing leaves this machine.
 import { spawn, spawnSync } from 'node:child_process'
-import { rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { pretendBroker } from './pretend-broker.js'
 
-const PASSWORD = 'demo password for this machine', URL_ = 'http://localhost:8787', STATE = '.wrangler/demo'
+const PASSWORD = 'demo password for this machine', URL_ = 'http://localhost:8787', STATE = '.cloudflare/demo'
 rmSync(STATE, { recursive: true, force: true })
 const one = await pretendBroker('northside'), two = await pretendBroker('lookup'), three = await pretendBroker('finder'), four = await pretendBroker('archive')
 two.site.form = 'renamed' // changed since its script was written, so it has to be repaired
@@ -12,10 +12,12 @@ three.site.form = 'captcha'
 four.site.form = 'terms'
 const sites = [one, two, three, four].map((b) => ({ ...b.script, name: { northside: 'Northside Records', lookup: 'Lookup Pages', finder: 'Finder Files', archive: 'Public Archive' }[b.script.id] }))
 const vars = { MASTER_KEY: Buffer.alloc(32, 1).toString('base64'), ADMIN_PASSWORD: PASSWORD, DEMO_SITES: JSON.stringify(sites), PAGE_SETTLE_MS: '200' }
-writeFileSync('.wrangler/demo.env', Object.entries(vars).map(([k, v]) => `${k}='${v}'`).join('\n'))
-const wrangler = (...args) => ['node_modules/wrangler/bin/wrangler.js', ...args, '--persist-to', STATE]
-spawnSync(process.execPath, wrangler('d1', 'migrations', 'apply', 'DB', '--local'), { stdio: 'inherit' })
-const dev = spawn(process.execPath, wrangler('dev', '--port', '8787', '--env-file', '.wrangler/demo.env', '--show-interactive-dev-session=false'), { stdio: 'inherit' })
+mkdirSync('.cloudflare', { recursive: true })
+writeFileSync('.cloudflare/demo.env', Object.entries(vars).map(([k, v]) => `${k}='${v}'`).join('\n'))
+const cf = (...args) => ['node_modules/cf/bin/cf', ...args]
+const id = readFileSync('cloudflare.config.ts', 'utf8').match(/d1\(.*id: '([^']+)'/)[1]
+spawnSync(process.execPath, cf('d1', 'migrations', 'apply', id, '--local', '--persist-to', STATE), { stdio: 'inherit' })
+const dev = spawn(process.execPath, cf('dev', '--', '--port', '8787', '--persist-to', STATE, '--env-file', '.cloudflare/demo.env', '--show-interactive-dev-session=false'), { stdio: 'inherit' })
 const stop = () => { dev.kill(); process.exit() }
 process.on('SIGINT', stop); process.on('SIGTERM', stop)
 

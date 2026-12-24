@@ -1,4 +1,4 @@
-// Everything that can be set from outside. Settings are in wrangler.jsonc, secrets are set with "wrangler secret put".
+// Everything that can be set from outside. Settings are in cloudflare.config.ts, secrets are set with "cf workers secrets update".
 export function loadConfig(env) {
   const need = (k) => { if (!env[k]) throw new Error(`Set ${k}. See the README`); return env[k] }
   const masterKey = Buffer.from(need('MASTER_KEY'), 'base64')

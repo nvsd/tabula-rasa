@@ -14,4 +14,4 @@ jobs:
       - run: npm run check
       - run: npm test
       # Bundles the Worker without sending it anywhere
-      - run: mkdir -p dashboard/dist && npx wrangler deploy --dry-run
+      - run: mkdir -p dashboard/dist && npx cf deploy --dry-run

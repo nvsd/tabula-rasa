@@ -10,7 +10,7 @@
     "check": "node dev/check.js",
     "test": "node --test test/*.test.js",
     "dashboard": "dev/build-dashboard.sh",
-    "deploy": "dev/build-dashboard.sh && wrangler d1 migrations apply DB --remote && wrangler deploy"
+    "deploy": "dev/build-dashboard.sh && cf d1 migrations apply cb723a9e-0631-4ba4-a016-ff63c7a0f29c && cf deploy"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.25.0",
@@ -18,6 +18,7 @@
     "postal-mime": "4.3.0"
   },
   "devDependencies": {
+    "cf": "^1.4.0",
     "playwright-core": "1.63.0",
     "wrangler": "4.177.0"
   }

@@ -43,7 +43,7 @@ Terms are accepted or refused per site, for the wording you looked at. Accepting
 
 ## Changing the agents
 
-`src/agents.js` lists who can do each step that plain code does not. Add yours there and set its name in `wrangler.jsonc`.
+`src/agents.js` lists who can do each step that plain code does not. Add yours there and set its name in `cloudflare.config.ts`.
 
 | Setting | Does | Choices now | Sees |
 | --- | --- | --- | --- |
@@ -88,15 +88,22 @@ When a form cannot be opened at all, give the script `closed`, with the reason, 
 Needs the Workers Paid plan.
 
 ```sh
-npx wrangler d1 create tabula-rasa          # put the id it prints in wrangler.jsonc
-npx wrangler r2 bucket create tabula-rasa-captures
-npx wrangler queues create tabula-rasa-work
-openssl rand -base64 32 | npx wrangler secret put MASTER_KEY
-npx wrangler secret put ADMIN_PASSWORD      # 16 characters or more
-npx wrangler secret put ANTHROPIC_API_KEY   # optional: without it, repairs only match by label and bumps get no summary
-npx wrangler secret put ALERT_WEBHOOK       # optional: a Slack or Discord webhook
-npm run deploy
+npx cf d1 create --name tabula-rasa          # put the id it prints in cloudflare.config.ts and package.json
+npx cf r2 buckets create --name tabula-rasa-captures
+npx cf queues create --queue-name tabula-rasa-work
+dev/build-dashboard.sh
+npx cf d1 migrations apply <the database id>
+npx cf deploy --secrets-file secrets.json    # the first time. After that: npm run deploy
 ```
+
+`secrets.json` holds the secrets, for example `{"MASTER_KEY": "...", "ADMIN_PASSWORD": "..."}`. Delete it afterwards.
+
+- `MASTER_KEY`: from `openssl rand -base64 32`
+- `ADMIN_PASSWORD`: 16 characters or more
+- `ANTHROPIC_API_KEY`: optional. Without it, repairs only match by label and bumps get no summary
+- `ALERT_WEBHOOK`: optional, a Slack or Discord webhook
+
+When `cf` has more than one sign-in, add `--profile <name>` to each command, or tie one to this folder with `cf auth activate <name>`.
 
 Keep a copy of `MASTER_KEY` somewhere else. Without it, nobody can read any customer's details again.
 
@@ -104,7 +111,7 @@ As soon as this is deployed, it starts the daily rehearsals on the real sites. I
 
 To send requests by email, also set up the domain in Cloudflare Email Sending and set `SEND_EMAIL` to `on`.
 
-To receive the sites' emails, set `MAIL_DOMAIN` in `wrangler.jsonc` and point a catch-all address for that domain at this Worker in Cloudflare Email Routing. To watch it from outside, point an uptime monitor at `/healthz`.
+To receive the sites' emails, set `MAIL_DOMAIN` in `cloudflare.config.ts` and point a catch-all address for that domain at this Worker in Cloudflare Email Routing. To watch it from outside, point an uptime monitor at `/healthz`.
 
 ## Privacy
 
