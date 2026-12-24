@@ -7,7 +7,7 @@ import { WORRYING } from './queue.js'
 import { OBSTACLES } from './obstacles.js'
 import { TASKS } from './tasks.js'
 
-const PRICE = { input: 4 / 1e6, output: 20 / 1e6 } // dollars per token for claude-opus-5-6
+const PRICE = { input: 4 / 1e6, output: 20 / 1e6 } // dollars per token for Claude Opus 5.5
 export const STATUS = {
   finding: 'Looking for the listing', not_listed: 'Not listed', ready: 'Ready to send', submitting: 'Sending', waiting_email: 'Waiting for the site’s email',
   watching: 'Sent, rechecking', needs_person: 'Could not finish', stopped: 'Stopped',
