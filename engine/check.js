@@ -45,6 +45,8 @@ function searchProblems(script) {
   return out
 }
 
+// A form nobody has been able to open yet has "closed", which says why, in place of steps. The site can still be searched
+// and written to, and the daily rehearsal notices when the form opens.
 export function problems(script) {
   const out = []
   const say = (m) => out.push(`${script.id ?? 'script'}: ${m}`)
@@ -59,6 +61,12 @@ export function problems(script) {
   if (!ASKS.includes(script.asks)) say(`"asks" must be one of ${ASKS.join(', ')}`)
   if (script.email !== undefined && !/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(script.email)) say('"email" must be one address')
   if (script.search) out.push(...searchProblems(script))
+  if (script.closed !== undefined) {
+    if (typeof script.closed !== 'string' || !script.closed) say('"closed" must say why the form cannot be opened')
+    if (script.steps?.length !== 0) say('a closed form cannot have steps')
+    if (script.after === 'choose_record') say('a closed form cannot be used to search')
+    return out
+  }
   if (!Array.isArray(script.steps) || !script.steps.length) return [...out, `${script.id}: no steps`]
   for (const [i, s] of script.steps.entries()) {
     const at = `step ${i + 1}`

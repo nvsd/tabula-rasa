@@ -1,0 +1,107 @@
+{
+  "id": "411",
+  "name": "411",
+  "version": 1,
+  "start": "https://whitepagesprivacy.zendesk.com/hc/en-us/requests/new?ticket_form_id=360002296993",
+  "hosts": [
+    "whitepagesprivacy.zendesk.com",
+    "411.com"
+  ],
+  "submitDoes": "sends the deletion request",
+  "after": "sent",
+  "asks": "delete",
+  "search": {
+    "url": "https://www.411.com/person-search/{firstName}-{lastName}/{state}/{city}",
+    "space": "-",
+    "card": [
+      ".serp-card"
+    ],
+    "name": "h2",
+    "link": "a[href^='/person/']",
+    "next": "a[href*='?page=']",
+    "total": "h1",
+    "control": {
+      "firstName": "John",
+      "lastName": "Smith",
+      "city": "Austin",
+      "state": "TX",
+      "stateName": "Texas"
+    }
+  },
+  "email": "support@whitepages.com",
+  "steps": [
+    {
+      "op": "fill",
+      "find": [
+        "#request_anonymous_requester_email"
+      ],
+      "means": "your email address",
+      "field": "email"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "#request_custom_fields_16751491592475"
+      ],
+      "means": "in what state do you reside",
+      "field": "state",
+      "allowHidden": true,
+      "map": {
+        "CA": "wpp_ca",
+        "CO": "wpp_co",
+        "CT": "wpp_ct",
+        "DE": "wpp_de",
+        "IA": "wpp_ia",
+        "IN": "wpp_in",
+        "KY": "wpp_ky",
+        "MD": "wpp_md",
+        "MN": "wpp_mn",
+        "MO": "wpp_mo",
+        "MT": "wpp_mt",
+        "NE": "wpp_ne",
+        "NH": "wpp_nh",
+        "NJ": "wpp_nj",
+        "OR": "wpp_or",
+        "RI": "wpp_ri",
+        "TN": "wpp_tn",
+        "TX": "wpp_tx",
+        "UT": "wpp_ut",
+        "VA": "wpp_va",
+        "WV": "wpp_wv",
+        "*": "wpp_other"
+      }
+    },
+    {
+      "op": "fill",
+      "find": [
+        "#request_custom_fields_44339788"
+      ],
+      "means": "listing url",
+      "field": "listingUrl",
+      "optional": true
+    },
+    {
+      "op": "fill",
+      "find": [
+        "#request_subject"
+      ],
+      "means": "subject",
+      "text": "Consumer privacy request: delete my personal information"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "#request_description"
+      ],
+      "means": "description",
+      "text": "Please delete the personal information you hold about {fullName} in {city}, {state}, and stop publishing the listing. Please reply by email when this is done."
+    },
+    {
+      "op": "submit",
+      "find": [
+        "#new_request input[type='submit']"
+      ],
+      "means": "submit"
+    }
+  ]
+}

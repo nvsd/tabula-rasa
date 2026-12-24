@@ -13,7 +13,7 @@ export async function pretendBroker(id = 'pretend', { port = 0 } = {}) {
     form: 'plain',     // plain | renamed | unlabelled | extra | terms | captcha | pick (only searches, and each record has a button)
     cards: 'result',   // class name of one search result
     answer: 'thanks',  // thanks | silent | error | state | hang | code (asks for the code it emailed, which is always 482913)
-    blocked: false, removes: true, searchDown: false, perPage: 100, showsPages: true,
+    blocked: false, formBlocked: false, removes: true, searchDown: false, perPage: 100, showsPages: true,
   }
   const html = (body, title = 'Pretend People Search') => `<!DOCTYPE html><title>${title}</title><body style="font-family:sans-serif;max-width:40rem;margin:2rem auto"><h1>Pretend People Search</h1>${body}</body>`
   const form = () => {
@@ -32,7 +32,7 @@ ${site.form === 'terms' ? '<label><input type="checkbox" required> I agree to th
     const url = new URL(req.url, 'http://localhost')
     const reply = (body, status = 200) => { res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' }); res.end(body) }
     site.visits++
-    if (site.blocked) return reply('<title>Just a moment...</title><body>Checking your browser</body>', 403)
+    if (site.blocked || (site.formBlocked && url.pathname === '/optout')) return reply('<title>Just a moment...</title><body>Checking your browser</body>', 403)
     if (url.pathname === '/search') {
       if (site.searchDown) return reply(html('<p>No results</p>'))
       const name = url.searchParams.get('name').toLowerCase()

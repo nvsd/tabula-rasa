@@ -10,9 +10,10 @@ const open = []
 afterEach(async () => { for (const x of open.splice(0)) await x.close() })
 
 // A site that worked yesterday, then changed
-async function start({ change, model = null, people = 1 }) {
+async function start({ change, model = null, people = 1, script, before, ...rest }) {
   const broker = await pretendBroker()
-  const p = await makePipeline({ sites: [broker.script], model })
+  Object.assign(broker.site, before)
+  const p = await makePipeline({ sites: [{ ...broker.script, ...script }], model, ...rest })
   open.push(p, broker)
   await p.settle()
   Object.assign(broker.site, change)
@@ -139,4 +140,24 @@ test('a site that quietly stops accepting requests is reported once and keeps ru
   assert.equal((await p.events('stopped_accepting')).length, 1)
   assert.equal((await p.db.one('SELECT stopped FROM sites')).stopped, null)
   assert.equal((await p.request('pretend')).status, 'watching')
+})
+
+test('a form that cannot be opened is searched and written to, and learned once it opens', async () => {
+  const mails = []
+  const written = { after: 'sent', asks: 'opt_out', submitDoes: 'sends it', steps: [
+    { op: 'fill', find: ['#full_name'], means: 'full name', field: 'fullName' }, { op: 'fill', find: ['#email'], means: 'email', field: 'email' },
+    { op: 'fill', find: ['#listing'], means: 'listing', field: 'listingUrl' }, { op: 'submit', find: ['#send'], means: 'send' }] }
+  const model = pretendModel({ writeScript: () => written, holds: { '#full_name': 'fullName', '#email': 'email', '#listing': 'listingUrl', '#send': 'submit_button' } })
+  const { p, site } = await start({ before: { formBlocked: true }, model, script: { closed: 'A bot check', steps: [], email: 'privacy@broker.example' }, config: { mailDomain: 'mail.example', sendEmail: true }, sendEmail: async (m) => { mails.push(m) } })
+  await p.settle()
+  assert.equal(mails.length, 1)
+  assert.match(mails[0].text, /Listing: http/)
+  assert.equal(site.sent.length, 0)
+  const row = await p.db.one('SELECT * FROM sites')
+  assert.deepEqual([row.blocks, row.hold_until, row.form_paused], [0, null, null]) // the search goes on working
+
+  site.formBlocked = false
+  await p.pass(1.1)
+  assert.equal((await current(p.db, 'pretend')).body.steps.length, 4)
+  assert.equal((await current(p.db, 'pretend')).status, 'trial')
 })

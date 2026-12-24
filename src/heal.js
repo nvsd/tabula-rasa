@@ -18,10 +18,15 @@ export async function probe(ctx, site) {
     const out = await rehearse(ctx, page, script.body)
     await recordRun(ctx, script, { part: 'form', rehearsal: true, status: out.status, reason: out.reason })
     await capture(ctx, page, { site, label: 'Daily rehearsal' })
-    if (out.status === 'blocked') return hold(ctx, site, out.reason)
-    if (out.status === 'broken') return pause(ctx, script, 'form', out.reason)
-    await unblocked(ctx, site)
-    await noteTerms(ctx, script, out.terms)
+    const { closed } = script.body
+    // A form that was closed has opened, so its steps can be written now
+    if (closed && out.status !== 'blocked' && ctx.model) return pause(ctx, script, 'form', 'the form can be opened now and has no steps yet')
+    if (!closed) {
+      if (out.status === 'blocked') return hold(ctx, site, out.reason)
+      if (out.status === 'broken') return pause(ctx, script, 'form', out.reason)
+      await unblocked(ctx, site)
+      await noteTerms(ctx, script, out.terms)
+    }
     if (!script.body.search) return clean(ctx, site)
     const found = await lookUp(page, script.body, script.body.search.control, { settle: ctx.config.settle, pages: 1 })
     const lost = found.status === 'ready' && !found.records.length
@@ -30,6 +35,7 @@ export async function probe(ctx, site) {
     await recordRun(ctx, script, { part: 'search', rehearsal: true, status, reason })
     if (status === 'blocked') return hold(ctx, site, reason)
     if (status === 'broken') return pause(ctx, script, 'search', reason)
+    await unblocked(ctx, site)
     await clean(ctx, site)
   })
 }
@@ -57,6 +63,7 @@ export async function heal(ctx, site) {
 
 async function healForm(ctx, page, script) {
   const first = await rehearse(ctx, page, script.body)
+  if (first.status === 'blocked' && script.body.closed) return 'the form is closed again'
   if (first.status === 'blocked') { await hold(ctx, script.site, first.reason); return 'blocked' }
   if (first.status === 'ready') return 'it was a passing problem'
 
@@ -81,7 +88,7 @@ async function healForm(ctx, page, script) {
   const written = await ctx.model.writeScript({ id: script.site, start: script.body.start, html: await inPage(page, 'snapshot', Object.values(MADE_UP)), before: script.body })
     .catch((error) => modelFailed(ctx, script.site, error))
   if (!written) return null
-  const body = { ...script.body, ...written, version: script.body.version + 1 }
+  const body = { ...script.body, ...written, closed: undefined, version: script.body.version + 1 }
   // Same steps in the same order with the same details: only the places changed, so the old script keeps its words
   const shape = (s) => JSON.stringify(s.steps.map((x) => [x.op, x.field ?? null]))
   const moved = { ...script.body, version: body.version, steps: script.body.steps.map((s, i) => ({ ...s, find: written.steps[i]?.find ?? s.find })) }

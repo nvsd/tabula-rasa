@@ -1,0 +1,33 @@
+{
+  "id": "smartbackgroundchecks",
+  "name": "SmartBackgroundChecks",
+  "version": 1,
+  "start": "https://www.smartbackgroundchecks.com/optout",
+  "hosts": [
+    "smartbackgroundchecks.com"
+  ],
+  "submitDoes": "sends the opt-out request",
+  "after": "sent",
+  "asks": "opt_out",
+  "search": {
+    "url": "https://www.smartbackgroundchecks.com/people/{firstName}-{lastName}/{city}/{state}",
+    "space": "-",
+    "card": [
+      ".row.no-gutters.m-0[id^=E]"
+    ],
+    "name": "a.name-list-title",
+    "link": "a.name-list-title",
+    "next": "a.page-link",
+    "most": 50,
+    "control": {
+      "firstName": "John",
+      "lastName": "Smith",
+      "city": "Austin",
+      "state": "TX",
+      "stateName": "Texas"
+    }
+  },
+  "email": "support@smartbackgroundchecks.com",
+  "closed": "The removal form is behind a check that refuses our browser",
+  "steps": []
+}

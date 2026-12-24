@@ -92,6 +92,7 @@ export async function submit(ctx, id) {
   const { r, person, who, script } = it
   const listing = open(ctx.config.masterKey, person, r.sealed_listing)
   const data = { ...who, listingUrl: listing?.url ?? undefined, ...(ctx.config.mailDomain && { email: `${r.id}@${ctx.config.mailDomain}` }) }
+  if (script.body.closed) return noForm(ctx, it, 'blocked', script.body.closed)
   if (!listing?.url && script.body.steps.some((s) => s.field === 'listingUrl' && !s.optional)) return noForm(ctx, it, 'find_listing', 'The form asks for the address of the listing')
 
   return withPage(ctx, r.site, async (page) => {

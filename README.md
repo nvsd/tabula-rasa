@@ -72,6 +72,8 @@ A repair that only changes *where* a field is goes on trial once it reaches the 
 
 To add a site, add its script to `engine/sites/`, list it in `engine/sites.js`, and run `node dev/try.js <site>`. It fills in the live form with made-up details and stops before the button.
 
+When a form cannot be opened at all, give the script `closed`, with the reason, and no steps. The site is still searched, and requests go by email. When a daily rehearsal finds the form open, the repair agent writes the steps.
+
 ## Put it on Cloudflare
 
 Needs the Workers Paid plan.
@@ -104,7 +106,8 @@ To receive the sites' emails, set `MAIL_DOMAIN` in `wrangler.jsonc` and point a 
 
 ## Not done yet
 
-- Five of the 11 real sites can be searched: Whitepages, CheckPeople, Glad I Know, MyLife and FloridaParcels. On the others a removal cannot be proven yet.
+- Ten of the 16 real sites can be searched: Whitepages, 411, CheckPeople, Glad I Know, MyLife, FloridaParcels, PeopleFinders, USPhonebook, USA People Search and SmartBackgroundChecks. On the others a removal cannot be proven yet.
+- The removal forms of the last four are behind a check that refuses Cloudflare's browser, so requests there need the email route.
 - Spokeo, PropertyRecord, ThatsThem and IDCrawl refuse Cloudflare's browser. They need the email route or another browser agent.
 - Whitepages shows only the first 25 people with a name in a town. When there are more, someone has to look.
 - The link into the running browser and sending email have not been tried on Cloudflare.

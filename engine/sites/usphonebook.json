@@ -1,0 +1,33 @@
+{
+  "id": "usphonebook",
+  "name": "USPhonebook",
+  "version": 1,
+  "start": "https://www.usphonebook.com/opt-out",
+  "hosts": [
+    "usphonebook.com"
+  ],
+  "submitDoes": "sends the opt-out request",
+  "after": "sent",
+  "asks": "opt_out",
+  "search": {
+    "url": "https://www.usphonebook.com/{firstName}-{lastName}/{stateName}/{city}",
+    "space": "-",
+    "card": [
+      ".success-wrapper-block"
+    ],
+    "name": "h3",
+    "link": "a.ls_contacts-btn",
+    "next": ".ls_success-pagination a",
+    "total": "h2",
+    "control": {
+      "firstName": "John",
+      "lastName": "Smith",
+      "city": "Austin",
+      "state": "TX",
+      "stateName": "Texas"
+    }
+  },
+  "email": "customercare@usphonebook.com",
+  "closed": "The removal form is behind a check that refuses our browser",
+  "steps": []
+}

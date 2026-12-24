@@ -13,18 +13,20 @@ before(async () => { browser = await openBrowser(); page = await browser.newPage
 after(() => browser?.close())
 
 test('all scripts follow the rules, and the rules catch bad ones', () => {
-  assert.equal(sites.length, 11)
+  assert.equal(sites.length, 16)
   assert.deepEqual(sites.flatMap(problems), [])
-  const bad = (change) => { const s = structuredClone(sites[0]); change(s); return problems(s).length > 0 }
+  const bad = (change) => { const s = structuredClone(site('checkpeople')); change(s); return problems(s).length > 0 }
   assert.ok(bad((s) => { s.steps[0].op = 'eval' }))
   assert.ok(bad((s) => { s.steps[0].field = 'ssn' }))
   assert.ok(bad((s) => { s.start = 'https://example.com/' }))
   assert.ok(bad((s) => { s.steps.unshift(s.steps.at(-1)) }))
+  assert.ok(bad((s) => { s.closed = 'steps and closed together' }))
+  assert.ok(bad((s) => { s.steps = [] }))
 })
 
 test('every script reaches the button on its saved form and never submits', async () => {
   const status = {}
-  for (const s of sites) {
+  for (const s of sites.filter((x) => !x.closed)) {
     const requests = []
     const listen = (r) => requests.push(r.url())
     page.on('request', listen)
@@ -38,7 +40,7 @@ test('every script reaches the button on its saved form and never submits', asyn
     assert.deepEqual(requests, [])
   }
   assert.deepEqual(Object.keys(status).filter((k) => status[k] === 'needs_customer'), ['checkpeople', 'floridaparcels'])
-  assert.equal(Object.values(status).filter((v) => v === 'ready').length, 9)
+  assert.equal(Object.values(status).filter((v) => v === 'ready').length, 10)
 })
 
 test('hidden trap fields stay empty', async () => {
@@ -66,7 +68,7 @@ test('a bot check page counts as blocked, not broken', async () => {
 })
 
 test('the page copy a model would see has no personal details', async () => {
-  for (const s of sites) {
+  for (const s of sites.filter((x) => !x.closed)) {
     await runScript(page, s, MADE_UP, { html: saved(s.id) })
     await page.evaluate(() => document.forms[0].insertAdjacentHTML('beforeend', '<p>Hello Jordan Testcase, jordan@example.com</p>'))
     const text = await inPage(page, 'snapshot', Object.values(MADE_UP))
