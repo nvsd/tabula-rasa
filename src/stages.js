@@ -2,6 +2,7 @@
 // row, does one thing and writes the row back. queue.js then plans whatever the row says comes next.
 import { inPage, lookUp, pressSearch, runScript } from '../engine/run.js'
 import { nextCheck, takedownStatus } from '../engine/takedown.js'
+import { noteTerms, termsDecision } from './bumps.js'
 import { capture, withPage } from './browser-page.js'
 import { passCheck } from './captcha.js'
 import { addEvidence, checksFor } from './evidence.js'
@@ -9,7 +10,7 @@ import { event } from './events.js'
 import * as law from './legal.js'
 import { canEmail, letter } from './letter.js'
 import { noteObstacle } from './obstacles.js'
-import { current, hold, lostTrial, noteTerms, pause, recordRun, unblocked, won } from './scripts.js'
+import { current, hold, lostTrial, pause, recordRun, unblocked, won } from './scripts.js'
 import { look, press } from './submit.js'
 import { needPerson } from './tasks.js'
 import { DAY, later } from './time.js'
@@ -97,8 +98,8 @@ export async function submit(ctx, id) {
 
   return withPage(ctx, r.site, async (page) => {
     const start = Date.now()
-    const { acceptTerms, settle } = ctx.config
-    const out = await runScript(page, script.body, data, { settle, accepted: { plain: ['plain'], all: [script.site] }[acceptTerms] })
+    const accepted = await termsDecision(ctx, script.site) === 'accepted' ? [script.site] : []
+    const out = await runScript(page, script.body, data, { settle: ctx.config.settle, accepted })
     await recordRun(ctx, script, { part: 'form', status: out.status, reason: out.reason, ms: Date.now() - start })
     if (out.status === 'broken') return pause(ctx, script, 'form', out.reason)
     if (out.status === 'blocked') {
@@ -106,7 +107,9 @@ export async function submit(ctx, id) {
       return blocks > 1 && canEmail(ctx, script) ? noForm(ctx, it, 'blocked', 'The site keeps blocking our browser') : undefined
     }
     await unblocked(ctx, r.site)
-    await noteTerms(ctx, script, out.terms)
+    const decision = await noteTerms(ctx, script.site, out.terms)
+    if (decision === 'refused') return noForm(ctx, it, 'terms', 'You refused this site’s terms')
+    if (accepted.length && decision === 'new') return noForm(ctx, it, 'terms', 'The terms changed since you accepted them')
     if (out.status === 'refused_state') return noForm(ctx, it, 'refused_state', out.reason)
     if (out.status === 'needs_customer') return noForm(ctx, it, /agreement|terms/.test(out.reason) ? 'terms' : 'not_accepted', out.reason)
     let button = out.done.at(-1).selector

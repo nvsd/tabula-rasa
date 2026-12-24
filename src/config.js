@@ -1,5 +1,3 @@
-const oneOf = (value, list) => { if (!list.includes(value)) throw new Error(`"${value}" is not one of: ${list.join(', ')}`); return value }
-
 // Everything that can be set from outside. Settings are in wrangler.jsonc, secrets are set with "wrangler secret put".
 export function loadConfig(env) {
   const need = (k) => { if (!env[k]) throw new Error(`Set ${k}. See the README`); return env[k] }
@@ -15,7 +13,6 @@ export function loadConfig(env) {
     captchaAgent: env.CAPTCHA_AGENT || 'person',     // names from src/agents.js
     repairAgent: env.REPAIR_AGENT || 'claude',
     browserAgent: env.BROWSER_AGENT || 'cloudflare',
-    acceptTerms: oneOf(env.ACCEPT_TERMS || 'none', ['none', 'plain', 'all']), // plain: all but those that give up the right to sue
     model: env.MODEL || 'claude-opus-5-6',
     modelKey: env.ANTHROPIC_API_KEY || null,         // without it, repairs use label matching only
     settle: Number(env.PAGE_SETTLE_MS ?? 3000),

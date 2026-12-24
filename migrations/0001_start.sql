@@ -20,8 +20,7 @@ CREATE TABLE sites (
   heal_at TEXT,
   probed_at TEXT,
   blocks INTEGER NOT NULL DEFAULT 0, -- bot checks in a row
-  hold_until TEXT,
-  terms TEXT                         -- the agreement wording last seen on the form
+  hold_until TEXT
 );
 
 CREATE TABLE scripts (
@@ -67,8 +66,8 @@ CREATE INDEX requests_status ON requests (status, next_at);
 
 CREATE TABLE jobs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  kind TEXT NOT NULL CHECK (kind IN ('find', 'submit', 'open_link', 'check', 'probe', 'heal')),
-  subject TEXT NOT NULL,             -- a request id, or a site id for probe and heal
+  kind TEXT NOT NULL CHECK (kind IN ('find', 'submit', 'open_link', 'check', 'probe', 'heal', 'study')),
+  subject TEXT NOT NULL,             -- a request id, a site id for probe and heal, or a bump id for study
   site TEXT NOT NULL REFERENCES sites(id),
   state TEXT NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'running', 'done')),
   run_at TEXT NOT NULL,
@@ -79,7 +78,7 @@ CREATE TABLE jobs (
   finished_at TEXT
 );
 CREATE UNIQUE INDEX jobs_one_open ON jobs (kind, subject) WHERE state IN ('queued', 'running');
-CREATE UNIQUE INDEX jobs_one_per_site ON jobs (site) WHERE state = 'running';
+CREATE UNIQUE INDEX jobs_one_per_site ON jobs (site) WHERE state = 'running' AND kind <> 'study'; -- study never opens the site
 CREATE INDEX jobs_queue ON jobs (run_at) WHERE state = 'queued';
 
 -- Every use of a script, real or rehearsal. "submit" rows say how the site answered the button.
@@ -118,6 +117,37 @@ CREATE TABLE obstacles (
   reason TEXT NOT NULL,
   at TEXT NOT NULL,
   UNIQUE (site, kind, about)
+);
+
+-- The same things, one row per site and kind, for a person to investigate (src/bumps.js). Holds no customer details.
+CREATE TABLE bumps (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  site TEXT NOT NULL REFERENCES sites(id),
+  kind TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new', 'accepted', 'refused', 'done')),
+  times INTEGER NOT NULL DEFAULT 1,
+  stops INTEGER NOT NULL DEFAULT 1,  -- 0 for terms that are only mentioned on the page
+  wording TEXT NOT NULL DEFAULT '[]', -- terms: what the form says
+  wording_mark TEXT,
+  page TEXT,                         -- what the page said, saved in file storage
+  documents TEXT NOT NULL DEFAULT '[]',
+  capture INTEGER,
+  mark TEXT,                         -- fingerprint of what the model has to read, or null until it is collected
+  advice TEXT,
+  advised_mark TEXT,
+  collected_at TEXT,
+  first_at TEXT NOT NULL,
+  last_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (site, kind)
+);
+CREATE TABLE bump_notes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  bump INTEGER NOT NULL REFERENCES bumps(id),
+  who TEXT NOT NULL CHECK (who IN ('you', 'ai')),
+  text TEXT NOT NULL,
+  at TEXT NOT NULL
 );
 
 -- What happened, in order. Never holds a personal detail.
@@ -166,7 +196,7 @@ CREATE TABLE model_calls (
   ms INTEGER NOT NULL
 );
 
-CREATE TABLE marks (name TEXT PRIMARY KEY, value TEXT NOT NULL); -- last tick, last tidy
+CREATE TABLE marks (name TEXT PRIMARY KEY, value TEXT NOT NULL); -- last tick, last tidy, and "sending" once a person has started it
 
 CREATE TABLE dashboard_clients (id TEXT PRIMARY KEY, last_mutation INTEGER NOT NULL);
 

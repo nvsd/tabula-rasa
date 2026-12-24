@@ -114,7 +114,7 @@ test('when the second reading disagrees, a rewritten form waits for a person', a
 test('a new agreement on the form is reported and stops only the requests that would accept it', async () => {
   const { p, site } = await start({ change: { form: 'terms' } })
   await p.settle()
-  assert.equal((await p.events('terms_changed')).length, 1)
+  assert.equal((await p.events('bump')).length, 1)
   assert.equal((await p.db.one('SELECT stopped FROM sites')).stopped, null)
   assert.equal((await p.task()).kind, 'terms')
   assert.equal(site.sent.length, 0)

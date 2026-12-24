@@ -1,3 +1,5 @@
+import { noteBump } from './bumps.js'
+
 // Every way a site has made it hard to opt out, dated and without names, so a complaint can be backed up.
 export const OBSTACLES = {
   captcha: 'A check meant for people', blocked: 'Blocks our browser', terms: 'Asks people to accept terms first', photo_id: 'Asks for ID',
@@ -5,8 +7,10 @@ export const OBSTACLES = {
 }
 
 // "about" is what it happened to. The same thing is noted once per request and round, or once a day for a whole site.
-export const noteObstacle = (ctx, site, kind, about, reason) => OBSTACLES[kind] &&
-  ctx.db.run('INSERT INTO obstacles (site, kind, about, reason, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', site, kind, about, reason, ctx.now())
+export async function noteObstacle(ctx, site, kind, about, reason) {
+  await noteBump(ctx, site, kind, reason)
+  if (OBSTACLES[kind]) await ctx.db.run('INSERT INTO obstacles (site, kind, about, reason, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', site, kind, about, reason, ctx.now())
+}
 
 const cell = (v) => `"${String(v ?? '').replace(/^[=+\-@]/, "'$&").replaceAll('"', '""')}"`
 export async function obstaclesCsv(ctx) {

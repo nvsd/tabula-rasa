@@ -1,7 +1,7 @@
 {
   "id": "kidslivesafe",
   "name": "Kids Live Safe",
-  "version": 1,
+  "version": 2,
   "start": "https://www.kidslivesafe.com/help-center/privacy-requests",
   "hosts": [
     "kidslivesafe.com"
@@ -9,6 +9,7 @@
   "submitDoes": "starts the request; a code is emailed next",
   "after": "email_code",
   "asks": "opt_out",
+  "noSearch": "Results come after a CAPTCHA and an agreement that includes arbitration",
   "steps": [
     {
       "op": "choose",

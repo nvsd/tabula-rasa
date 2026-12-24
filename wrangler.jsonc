@@ -19,5 +19,5 @@
     "producers": [{ "binding": "WORK", "queue": "tabula-rasa-work" }],
     "consumers": [{ "queue": "tabula-rasa-work", "max_batch_size": 1, "max_batch_timeout": 0, "max_retries": 0 }]
   },
-  "vars": { "MAIL_DOMAIN": "", "SEND_EMAIL": "off", "CAPTCHA_AGENT": "person", "REPAIR_AGENT": "claude", "BROWSER_AGENT": "cloudflare", "ACCEPT_TERMS": "none" }
+  "vars": { "MAIL_DOMAIN": "", "SEND_EMAIL": "off", "CAPTCHA_AGENT": "person", "REPAIR_AGENT": "claude", "BROWSER_AGENT": "cloudflare" }
 }

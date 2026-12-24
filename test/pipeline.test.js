@@ -5,6 +5,7 @@ import { pick } from '../src/agents.js'
 import { broken, head } from '../src/evidence.js'
 import { emailedCode, receive } from '../src/mail.js'
 import { PERMISSION, addPerson, forget } from '../src/people.js'
+import { decideBump } from '../src/bumps.js'
 import { answerTask } from '../src/tasks.js'
 import { later } from '../src/time.js'
 import { rows } from '../src/view.js'
@@ -97,7 +98,7 @@ const captcha = async (options) => {
   await it.p.settle()
   return it
 }
-const obstacles = (p) => p.db.all('SELECT kind FROM obstacles').then((list) => list.map((o) => o.kind))
+const obstacles = (p) => p.db.all('SELECT DISTINCT kind FROM obstacles').then((list) => list.map((o) => o.kind))
 
 test('a human check pauses the request, and it carries on once a person has done it', async () => {
   const { p, site } = await captcha()
@@ -346,13 +347,26 @@ test('a site that keeps blocking the browser gets an email instead, when that is
   assert.equal((await p.request('pretend')).status, 'watching')
 })
 
-test('terms are accepted only as far as the setting says', async () => {
+test('a form with terms is sent only after a person accepted them', async () => {
   const script = { steps: [{ op: 'fill', find: ['#full_name'], means: 'full name', field: 'fullName' }, { op: 'fill', find: ['#email'], means: 'email', field: 'email' }, { op: 'fill', find: ['#listing'], means: 'listing', field: 'listingUrl' }, { op: 'terms', find: ['input[type=checkbox]'], means: 'terms' }, { op: 'submit', find: ['#send'], means: 'send' }] }
-  for (const [acceptTerms, sent] of [['none', 0], ['plain', 0], ['all', 1]]) { // these terms include arbitration
-    const { p, site } = await start({ change: { form: 'terms' }, script, config: { acceptTerms } })
-    await p.settle()
-    assert.equal(site.sent.length, sent, acceptTerms)
-  }
+  const { p, site } = await start({ change: { form: 'terms' }, script })
+  await p.settle()
+  assert.equal(site.sent.length, 0)
+  assert.equal((await p.task()).kind, 'terms')
+  const bump = await p.db.one("SELECT * FROM bumps WHERE kind = 'terms'")
+  await assert.rejects(decideBump(p.ctx, bump.id, 'accepted', 'other wording'), /changed while you were reading/)
+  await decideBump(p.ctx, bump.id, 'accepted', bump.wording_mark)
+  await p.settle()
+  assert.equal(site.sent.length, 1) // the request that was waiting
+
+  // Other wording needs another decision, even for a request that is already on its way
+  site.terms = 'new terms'
+  site.people.push({ id: 7, name: 'Casey Sample', age: 40, city: 'Sacramento', state: 'CA' })
+  await addPerson(p.ctx, { ...RILEY, firstName: 'Casey' }, PERMISSION)
+  await p.settle()
+  assert.equal(site.sent.length, 1)
+  assert.equal((await p.events('terms_changed')).length, 1)
+  assert.match((await p.task()).reason, /changed since/)
 })
 
 test('a job that keeps failing is never given up, and somebody is told', async () => {

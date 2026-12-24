@@ -106,15 +106,6 @@ export async function startSite(ctx, site) {
   if (n) await event(ctx, 'info', 'started', 'Started again by a person', { site })
 }
 
-// Keeps the agreement wording on the form, and says so when it changes
-export async function noteTerms(ctx, script, terms) {
-  const seen = JSON.stringify(terms.map((t) => t.text).sort())
-  const { terms: known } = await ctx.db.one('SELECT terms FROM sites WHERE id = ?', script.site)
-  if (known === seen) return
-  await ctx.db.run('UPDATE sites SET terms = ? WHERE id = ?', seen, script.site)
-  if (known !== null) await event(ctx, 'alert', 'terms_changed', 'The agreement wording on the form changed', { site: script.site, now: JSON.parse(seen) })
-}
-
 const HOLDS = [1, 6, 24]
 export async function hold(ctx, site, reason) {
   const { blocks } = await ctx.db.one('UPDATE sites SET blocks = blocks + 1 WHERE id = ? RETURNING blocks', site)

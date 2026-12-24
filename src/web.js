@@ -49,6 +49,7 @@ export async function answer(request, ctx, assets) {
     if (what === 'help' && id) return await pages.helpPage(ctx, id)
     if (path === '/obstacles.csv') return new Response(await obstaclesCsv(ctx), { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="obstacles.csv"', 'cache-control': 'no-store' } })
     if (what === 'capture' && id) return await pages.capturePage(ctx, Number(id))
+    if (what === 'saved' && id && more) return await pages.savedPage(ctx, Number(id), more)
     if (what === 'people' && !id) return post ? await pages.savePerson(ctx, await request.formData()) : pages.personPage()
     if (what === 'people' && more === 'forget' && post) return await pages.saveForget(ctx, id, await request.formData())
   } catch (error) { return pages.errorPage(error.message) }

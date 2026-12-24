@@ -8,11 +8,12 @@ export const WORRYING = 5 // failures in a row before somebody is told
 const LEASE = 15 * 60000 // the longest Cloudflare lets one job run
 const backoff = (attempt) => Math.min(2 ** attempt * 60000, 6 * HOUR)
 
-const READY = `j.state = 'queued' AND j.run_at <= ? AND s.stopped IS NULL
+const READY = `j.state = 'queued' AND j.run_at <= ? AND (j.kind = 'study' OR s.stopped IS NULL
   AND (s.hold_until IS NULL OR s.hold_until <= ?)
+  AND NOT (j.kind IN ('submit', 'open_link') AND NOT EXISTS (SELECT 1 FROM marks WHERE name = 'sending'))
   AND NOT (j.kind = 'submit' AND s.form_paused IS NOT NULL)
   AND NOT (j.kind IN ('find', 'check') AND s.search_paused IS NOT NULL)
-  AND NOT EXISTS (SELECT 1 FROM jobs r WHERE r.site = j.site AND r.state = 'running')`
+  AND NOT EXISTS (SELECT 1 FROM jobs r WHERE r.site = j.site AND r.state = 'running' AND r.kind <> 'study'))`
 
 // One job at a time per site: polite to the broker, and a bad script fails once instead of fifty times at once
 export const claim = (db, now) => db.one(`
@@ -44,9 +45,12 @@ export async function plan(ctx) {
     add('check', "id, site, ?, ? FROM requests WHERE status = 'watching' AND next_at <= ? AND person IS NOT NULL", now),
     add('heal', 'id, id, ?, ? FROM sites WHERE stopped IS NULL AND (form_paused IS NOT NULL OR search_paused IS NOT NULL) AND (heal_at IS NULL OR heal_at <= ?)', now),
     add('probe', 'id, id, ?, ? FROM sites WHERE stopped IS NULL AND form_paused IS NULL AND search_paused IS NULL AND (probed_at IS NULL OR probed_at <= ?)', later(now, -DAY)),
+    // Reading happens when something new was collected, or when the last word is a person's question
+    add('study', `id, site, ?, ? FROM bumps WHERE ? AND mark IS NOT NULL AND (advised_mark IS NOT mark
+      OR 'you' = (SELECT who FROM bump_notes WHERE bump = bumps.id ORDER BY id DESC LIMIT 1))`, ctx.model ? 1 : 0),
   ])
 }
 
 export async function keepsFailing(ctx, job, error) {
-  await event(ctx, 'alert', 'job_failed', `The ${job.kind} job failed ${job.attempts} times and will be tried again: ${scrub(error)}`, { site: job.site, request: ['heal', 'probe'].includes(job.kind) ? null : job.subject })
+  await event(ctx, 'alert', 'job_failed', `The ${job.kind} job failed ${job.attempts} times and will be tried again: ${scrub(error)}`, { site: job.site, request: ['heal', 'probe', 'study'].includes(job.kind) ? null : job.subject })
 }

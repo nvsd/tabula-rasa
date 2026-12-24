@@ -2,9 +2,11 @@
 // meets it. Only made-up details are used here, and the button is never pressed.
 import { problems, repairProblems } from '../engine/check.js'
 import { MADE_UP, inPage, lookUp, repair, runScript } from '../engine/run.js'
+import { collect, noteTerms } from './bumps.js'
 import { capture, withPage } from './browser-page.js'
 import { event } from './events.js'
-import { current, hold, older, pause, propose, noteTerms, recordRun, startTrial, unblocked } from './scripts.js'
+import { noteObstacle } from './obstacles.js'
+import { current, hold, older, pause, propose, recordRun, startTrial, unblocked } from './scripts.js'
 import { HOUR, later } from './time.js'
 
 const WAITS = [1, 6, 24]
@@ -15,29 +17,48 @@ export async function probe(ctx, site) {
   const script = await current(ctx.db, site)
   await ctx.db.run('UPDATE sites SET probed_at = ? WHERE id = ?', ctx.now(), site)
   await withPage(ctx, site, async (page) => {
-    const out = await rehearse(ctx, page, script.body)
-    await recordRun(ctx, script, { part: 'form', rehearsal: true, status: out.status, reason: out.reason })
-    await capture(ctx, page, { site, label: 'Daily rehearsal' })
-    const { closed } = script.body
-    // A form that was closed has opened, so its steps can be written now
-    if (closed && out.status !== 'blocked' && ctx.model) return pause(ctx, script, 'form', 'the form can be opened now and has no steps yet')
-    if (!closed) {
-      if (out.status === 'blocked') return hold(ctx, site, out.reason)
-      if (out.status === 'broken') return pause(ctx, script, 'form', out.reason)
-      await unblocked(ctx, site)
-      await noteTerms(ctx, script, out.terms)
-    }
-    if (!script.body.search) return clean(ctx, site)
-    const found = await lookUp(page, script.body, script.body.search.control, { settle: ctx.config.settle, pages: 1 })
-    const lost = found.status === 'ready' && !found.records.length
-    const status = lost ? 'broken' : found.status
-    const reason = lost ? 'the search no longer finds a name it always lists' : found.reason
-    await recordRun(ctx, script, { part: 'search', rehearsal: true, status, reason })
-    if (status === 'blocked') return hold(ctx, site, reason)
-    if (status === 'broken') return pause(ctx, script, 'search', reason)
-    await unblocked(ctx, site)
-    await clean(ctx, site)
+    const bumps = new Map() // kind: what the page said at that moment
+    const look = async (...kinds) => { const seen = await inPage(page, 'words').catch(() => undefined); for (const k of kinds) bumps.set(k, seen) }
+    await rehearseSite(ctx, page, script, look)
+    const { id } = await ctx.db.one('SELECT max(id) AS id FROM captures WHERE site = ? AND person IS NULL', site)
+    for (const [kind, seen] of bumps) await collect(ctx, page, site, kind, { seen, capture: id })
   })
+}
+
+async function rehearseSite(ctx, page, script, look) {
+  const { site, body: { closed, after, search, noSearch } } = script
+  const note = (kind, reason) => noteObstacle(ctx, site, kind, ctx.now().slice(0, 10), reason)
+  const out = await rehearse(ctx, page, script.body)
+  await recordRun(ctx, script, { part: 'form', rehearsal: true, status: out.status, reason: out.reason })
+  if (out.captcha && !out.captcha.solved) { await note('captcha', 'The form has a check that is meant for people'); await look('captcha') }
+  if (out.terms.length) await look('terms')
+  if (out.status === 'blocked') await look('blocked')
+  await capture(ctx, page, { site, label: out.status === 'blocked' ? 'Blocked' : 'Daily rehearsal' })
+  if (after.startsWith('email_') && !ctx.config.mailDomain) await note('email_step', `The site emails a ${after.slice(6)} that finishes the request, and there is no mail address set up to receive it`)
+  if (!search) await note('no_search', noSearch ?? 'Nobody has worked out how to search this site')
+
+  if (closed) {
+    // A form that was closed has opened, so its steps can be written now
+    if (out.status === 'blocked') await note('blocked', closed)
+    else if (ctx.model) return pause(ctx, script, 'form', 'the form can be opened now and has no steps yet')
+  } else {
+    if (out.status === 'blocked') return hold(ctx, site, out.reason)
+    if (out.status === 'broken') return pause(ctx, script, 'form', out.reason)
+    await unblocked(ctx, site)
+    const decision = await noteTerms(ctx, site, out.terms, { rehearsal: true })
+    // The terms are fine with us, but the script has no step that ticks the box
+    if (out.terms.length && decision === 'accepted' && out.status === 'needs_customer') return pause(ctx, script, 'form', out.reason)
+  }
+  if (!search) return clean(ctx, site)
+  const found = await lookUp(page, script.body, search.control, { settle: ctx.config.settle, pages: 1 })
+  const lost = found.status === 'ready' && !found.records.length
+  const status = lost ? 'broken' : found.status
+  const reason = lost ? 'the search no longer finds a name it always lists' : found.reason
+  await recordRun(ctx, script, { part: 'search', rehearsal: true, status, reason })
+  if (status === 'blocked') { await look('blocked'); return hold(ctx, site, reason) }
+  if (status === 'broken') return pause(ctx, script, 'search', reason)
+  await unblocked(ctx, site)
+  await clean(ctx, site)
 }
 const clean = (ctx, site) => ctx.db.run('UPDATE sites SET heal_tries = 0, heal_at = NULL WHERE id = ?', site)
 
@@ -56,6 +77,7 @@ export async function heal(ctx, site) {
       await ctx.db.run(`UPDATE sites SET heal_tries = ?, heal_at = ? ${result ? `, ${part}_paused = NULL` : ''} WHERE id = ?`, tries, later(ctx.now(), hours * HOUR), site)
       const level = tries === WAITS.length ? 'alert' : result ? 'info' : 'warn'
       await event(ctx, level, result ? 'repaired' : 'repair_failed', result ? `The ${part} works again: ${result}${tries >= WAITS.length ? `. That is repair number ${tries} without a clean day` : ''}` : `Could not repair the ${part} (try ${tries}). Trying again in ${hours} hours`, { site })
+      if (!result && level === 'alert') await noteObstacle(ctx, site, 'broken', part, `The ${part} could not be repaired after ${tries} tries: ${row[`${part}_paused`]}`)
       if (!result) return
     }
   })

@@ -159,8 +159,7 @@ export function pageEngine() {
       unread: t.links.filter((l) => !known(l)),
     }))
     flags.captcha = captcha()
-    // "accepted" holds the script's id when any terms may be accepted, or "plain" for those that keep the right to sue
-    const mayAccept = accepted.includes(script.id) || (accepted.includes('plain') && !flags.terms.some((t) => t.arbitration))
+    const mayAccept = accepted.includes(script.id)
     let waitingForTerms = false
     for (const [i, step] of script.steps.entries()) {
       const hit = find(step.find)
@@ -185,7 +184,7 @@ export function pageEngine() {
         if (el.type !== 'submit' && el.tagName !== 'BUTTON') return stop('broken', { step: i, reason: 'submit button is not a button' })
         done.push({ op: step.op, selector })
         const undeclared = flags.terms.filter((t) => t.how === 'checkbox').length > script.steps.filter((s) => s.op === 'terms').length
-        if (undeclared) return stop('needs_customer', { reason: 'the form asks for an agreement this script does not know about' })
+        if (undeclared) return stop('needs_customer', { reason: 'The form asks for an agreement that nobody has decided about yet' })
         if (waitingForTerms) return stop('needs_customer', { reason: 'the form only works if its terms are accepted' })
         return stop('ready', { reason: 'filled in and stopped before the button' })
       }
@@ -321,5 +320,7 @@ export function pageEngine() {
     while (walker.nextNode()) walker.currentNode.data = walker.currentNode.data.replace(any, (t) => '█'.repeat(t.length))
   }
 
-  return { run, suggest, snapshot, terms, captcha, blocked, finds, distinct, results, choose, codeBox, hold, release, suggestCard, refused, said, outcome, mask }
+  const words_ = () => ({ url: location.href, title: clean(document.title), text: document.body?.innerText ?? '', blocked: blocked() })
+
+  return { run, words: words_, suggest, snapshot, terms, captcha, blocked, finds, distinct, results, choose, codeBox, hold, release, suggestCard, refused, said, outcome, mask }
 }

@@ -1,9 +1,11 @@
 // Serves the dashboard's data in the format Doomed's sync client speaks (protocol version 1).
+import { askAbout, collectNow, decideBump, readAgain, setSending } from './bumps.js'
 import { event } from './events.js'
 import { fingerprint } from './evidence.js'
 import { decide, makeLive, startSite, stopSite } from './scripts.js'
 import { rows } from './view.js'
 
+const number = (id) => Number(String(id).slice(1)) // the dashboard's ids start with a letter
 const ACTIONS = {
   stopSite: (ctx, { id }) => stopSite(ctx, id, 'switched off by a person'),
   startSite: (ctx, { id }) => startSite(ctx, id),
@@ -14,6 +16,11 @@ const ACTIONS = {
     if (n) await event(ctx, 'info', 'check_asked', 'A person asked for a recheck now', { request: id })
   },
   rehearseNow: (ctx, { id }) => ctx.db.run('UPDATE sites SET probed_at = NULL, heal_at = NULL WHERE id = ?', id),
+  setSending: (ctx, { on }) => setSending(ctx, on === true),
+  collectNow,
+  decideBump: (ctx, { id, state, wording }) => decideBump(ctx, number(id), state, wording),
+  askAbout: (ctx, { id, question }) => askAbout(ctx, number(id), question),
+  readAgain: (ctx, { id }) => readAgain(ctx, number(id)),
 }
 const lastFrom = async (db, client) => (await db.one('SELECT last_mutation FROM dashboard_clients WHERE id = ?', client))?.last_mutation ?? 0
 
@@ -40,6 +47,7 @@ export async function push(ctx, { clientId, mutations }) {
     }
     results.push(result)
   }
+  await ctx.wake?.() // so whatever was asked for starts now
   return { lastMutationId: last, results }
 }
 
@@ -53,7 +61,7 @@ export function stream(ctx, wait = (ms) => new Promise((done) => setTimeout(done
       try {
         let seen = null
         for (let i = 0; open && i < 180; i++) { // about 15 minutes, then the dashboard connects again
-          const { mark } = await ctx.db.one("SELECT (SELECT coalesce(max(id), 0) FROM events) || '-' || (SELECT coalesce(max(updated_at), '') FROM requests) || '-' || (SELECT coalesce(max(id), 0) FROM runs) AS mark")
+          const { mark } = await ctx.db.one("SELECT (SELECT coalesce(max(id), 0) FROM events) || '-' || (SELECT coalesce(max(updated_at), '') FROM requests) || '-' || (SELECT coalesce(max(id), 0) FROM runs) || '-' || (SELECT coalesce(max(updated_at), '') FROM bumps) || '-' || (SELECT coalesce(max(id), 0) FROM bump_notes) AS mark")
           send(seen !== null && mark !== seen ? 'poke' : 'pong')
           seen = mark
           await wait(5000)

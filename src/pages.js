@@ -90,6 +90,15 @@ export async function saveForget(ctx, id, form) {
   return back()
 }
 
+// A page or document as it was when it was collected
+export async function savedPage(ctx, id, which) {
+  const b = await ctx.db.one('SELECT page, documents FROM bumps WHERE id = ?', id)
+  const saved = b && (which === 'page' ? JSON.parse(b.page ?? 'null') : JSON.parse(b.documents)[Number(which)])
+  const text = saved?.file && await ctx.files.get(saved.file)
+  if (!text) return errorPage('That was not saved.', 404)
+  return page(saved.title || 'Saved page', `<p>${esc(saved.url)}</p><pre>${esc(text)}</pre>`)
+}
+
 export async function capturePage(ctx, id) {
   const c = await ctx.db.one('SELECT * FROM captures WHERE id = ?', id)
   const file = c && await ctx.files.get(c.file)

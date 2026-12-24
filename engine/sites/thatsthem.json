@@ -1,7 +1,7 @@
 {
   "id": "thatsthem",
   "name": "ThatsThem",
-  "version": 2,
+  "version": 3,
   "start": "https://thatsthem.com/optout",
   "hosts": [
     "thatsthem.com"
@@ -9,6 +9,7 @@
   "submitDoes": "sends the opt-out request",
   "after": "sent",
   "asks": "opt_out",
+  "noSearch": "The site refuses our browser",
   "email": "info@thatsthem.com",
   "steps": [
     {

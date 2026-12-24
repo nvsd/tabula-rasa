@@ -31,7 +31,15 @@ Where a form cannot be used, or the site keeps blocking the browser, and the sit
 
 When it cannot finish, it stops and records why: terms, blocked browser, refused because of the state, and so on. Everything a site puts in the way is kept in a dated list, which the site's page on the dashboard links to.
 
-Terms are accepted only as far as `ACCEPT_TERMS` says: `none`, `plain` (all but terms with arbitration or a class action waiver) or `all`. The pipeline never hides that it is an automated browser.
+The pipeline never hides that it is an automated browser.
+
+## Collecting and bumps
+
+A new installation only collects. Every site is searched and its form rehearsed with made-up details, and nothing is sent, until someone presses **Start sending** on the dashboard. **Only collect** goes back.
+
+Whatever gets in the way becomes one row per site on the **Bumps** page: terms, CAPTCHAs, blocks, emailed codes, sites without a search, refusals. Each keeps the page's text and picture. Terms also keep the exact wording and a copy of every document they link to. The model sums it up, and you can ask it questions. Any quote it gives that is not in the saved text is left out. It never sees a customer's details.
+
+Terms are accepted or refused per site, for the wording you looked at. Accepting restarts the requests that were waiting. If the wording on the form changes, those requests stop and it needs a new decision. If only a linked document changes, you get an alert and the decision stands.
 
 ## Changing the agents
 
@@ -54,7 +62,7 @@ Every site is rehearsed once a day with made-up details, up to the button. When 
 3. Find the moved field by its label, then by asking the model.
 4. Ask the model to rewrite the script.
 
-A repair that only changes *where* a field is goes on trial once it reaches the button and a second, separate reading agrees. Three accepted requests make it live. One failure rolls it back. A rewritten script goes on trial the same way. It waits for you on the dashboard only when the second reading disagrees. New agreement wording raises an alert.
+A repair that only changes *where* a field is goes on trial once it reaches the button and a second, separate reading agrees. Three accepted requests make it live. One failure rolls it back. A rewritten script goes on trial the same way. It waits for you on the dashboard only when the second reading disagrees. New agreement wording needs a new decision on the Bumps page.
 
 ## Where things are
 
@@ -63,6 +71,7 @@ A repair that only changes *where* a field is goes on trial once it reaches the 
 | `engine/` | Site scripts, the code that runs in the page, legal deadlines, proof rules. Works without Cloudflare |
 | `src/stages.js` | Each step of a request |
 | `src/heal.js`, `src/scripts.js` | Repairs, trials, versions |
+| `src/bumps.js` | Collecting what gets in the way, and deciding about it |
 | `src/queue.js`, `src/tick.js` | The list of jobs and the schedule |
 | `src/worker.js` | The Cloudflare side |
 | `src/agents.js` | Agents you can swap, including the browser |
@@ -84,14 +93,14 @@ npx wrangler r2 bucket create tabula-rasa-captures
 npx wrangler queues create tabula-rasa-work
 openssl rand -base64 32 | npx wrangler secret put MASTER_KEY
 npx wrangler secret put ADMIN_PASSWORD      # 16 characters or more
-npx wrangler secret put ANTHROPIC_API_KEY   # optional: without it, repairs only match by label
+npx wrangler secret put ANTHROPIC_API_KEY   # optional: without it, repairs only match by label and bumps get no summary
 npx wrangler secret put ALERT_WEBHOOK       # optional: a Slack or Discord webhook
 npm run deploy
 ```
 
 Keep a copy of `MASTER_KEY` somewhere else. Without it, nobody can read any customer's details again.
 
-As soon as this is deployed, it starts the daily rehearsals on the real sites. It sends requests once you add a person.
+As soon as this is deployed, it starts the daily rehearsals on the real sites. It sends requests once you have added a person and pressed **Start sending**.
 
 To send requests by email, also set up the domain in Cloudflare Email Sending and set `SEND_EMAIL` to `on`.
 

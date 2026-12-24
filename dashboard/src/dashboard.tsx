@@ -1,15 +1,23 @@
 import { Badge, Banner, choice, feature, FieldRow, Grid, Link, Press, Section, Stack, Surface, Text, text } from "doomed";
+import { BumpList, BumpView } from "./bumps";
 import { data } from "./data";
 import { EventList, Number_, Pictures, RequestList, SiteList, TaskList } from "./lists";
 import { proofLine, proofTone, siteTone, when } from "./words";
 
-const TABS = ["Overview", "Sites", "Requests", "Activity"] as const;
+const TABS = ["Overview", "Bumps", "Sites", "Requests", "Activity"] as const;
 
 export const Dashboard = feature("dashboard", {
   sync: data,
-  state: { tab: choice([...TABS]), site: text(""), request: text(""), error: text("") },
+  state: { tab: choice([...TABS]), site: text(""), request: text(""), bump: text(""), question: text(""), error: text("") },
   actions: {
-    show: { input: { tab: choice([...TABS]) }, run: (s, { tab }) => { s.tab = tab; s.site = ""; s.request = ""; s.error = ""; } },
+    show: { input: { tab: choice([...TABS]) }, run: (s, { tab }) => { s.tab = tab; s.site = ""; s.request = ""; s.bump = ""; s.error = ""; } },
+    openBump: { input: { id: text() }, run: (s, { id }) => { s.tab = "Bumps"; s.bump = id; s.question = ""; s.error = ""; } },
+    type: { input: { question: text() }, run: (s, { question }) => { s.question = question; } },
+    ask: { run: (s, _, { mutate }) => { if (s.bump && s.question.trim()) { mutate.askAbout({ id: s.bump, question: s.question }); s.question = ""; s.error = ""; } } },
+    again: { run: (s, _, { mutate }) => { mutate.readAgain({ id: s.bump }); } },
+    decideBump: { input: { state: text() }, run: (s, { state }, { db, mutate }) => { const b = db.bumps.get(s.bump); s.error = ""; if (b) mutate.decideBump({ id: b.id, state, wording: b.wordingMark }); } },
+    sending: { input: { on: text() }, run: (_, { on }, { mutate }) => { mutate.setSending({ on: on === "yes" }); } },
+    collect: { run: (_, __, { mutate }) => { mutate.collectNow({}); } },
     openSite: { input: { id: text() }, run: (s, { id }) => { s.tab = "Sites"; s.site = id; s.request = ""; } },
     openRequest: { input: { id: text() }, run: (s, { id }) => { s.tab = "Requests"; s.request = id; s.site = ""; } },
     stop: { input: { id: text() }, run: (_, { id }, { mutate }) => { mutate.stopSite({ id }); } },
@@ -30,6 +38,9 @@ export const Dashboard = feature("dashboard", {
     const name = (id: string) => db.sites.get(id)?.name ?? "";
     const tasks = [...db.tasks.all()].sort((x, y) => (x.at < y.at ? 1 : -1));
     const site = s.site ? db.sites.get(s.site) : undefined;
+    const bumps = [...db.bumps.all()].sort((x, y) => x.siteName.localeCompare(y.siteName));
+    const bump = s.bump ? db.bumps.get(s.bump) : undefined;
+    const toLook = bumps.filter((b) => b.state === "new"), decided = bumps.filter((b) => b.state !== "new");
     const request = s.request ? db.requests.get(s.request) : undefined;
 
     const overview = () => {
@@ -41,6 +52,10 @@ export const Dashboard = feature("dashboard", {
           {now.healthy
             ? <Banner title="Everything is running" message={`Last look at the schedule: ${when(now.lastTick)}`} color="success" />
             : <Banner title="Something needs attention" message={now.problems} color="danger" />}
+          {now.sendingOn
+            ? <Banner title="Sending requests" message="Every request goes out as soon as it is ready" color="success" action={{ label: "Only collect", onPress: () => a.sending({ on: "no" }) }} />
+            : <Banner title="Collecting only" message="Every site is searched and rehearsed, and nothing is sent" color="info" action={{ label: "Start sending", onPress: () => a.sending({ on: "yes" }) }} />}
+          {toLook.length > 0 && <Stack direction="row"><Press label={`Look at ${toLook.length} ${toLook.length === 1 ? "bump" : "bumps"}`} color="accent" onPress={() => a.show({ tab: "Bumps" })} /></Stack>}
           <Grid columns="auto" minColumnWidth={140} gap="sm" label="Requests by stage">
             <Number_ label="Looking for the listing" value={now.looking} />
             <Number_ label="Being sent" value={now.sending} />
@@ -60,6 +75,19 @@ export const Dashboard = feature("dashboard", {
         </Stack>
       );
     };
+
+    const bumpsView = () => (
+      <Stack gap="lg">
+        <Stack direction="row"><Press label="Collect from every site now" onPress={() => a.collect()} /></Stack>
+        <Section title="To look at">{toLook.length ? <BumpList label="To look at" bumps={toLook} open={(id) => a.openBump({ id })} /> : <Text color="muted">Nothing to look at</Text>}</Section>
+        {decided.length > 0 && <Section title="Decided"><BumpList label="Decided" bumps={decided} open={(id) => a.openBump({ id })} /></Section>}
+      </Stack>
+    );
+    const byId = (x: { id: string }, y: { id: string }) => (x.id < y.id ? -1 : 1);
+    const bumpView = (b: NonNullable<typeof bump>) => (
+      <BumpView bump={b} ai={now.ai} question={s.question} points={[...db.points.by("byBump", b.id)].sort(byId)} documents={[...db.documents.by("byBump", b.id)].sort(byId)} notes={[...db.notes.by("byBump", b.id)].sort(byId)}
+        decide={(state) => a.decideBump({ state })} type={(question) => a.type({ question })} ask={() => a.ask()} again={() => a.again()} />
+    );
 
     const siteView = (x: NonNullable<typeof site>) => (
       <Stack gap="lg" label={x.name}>
@@ -91,6 +119,7 @@ export const Dashboard = feature("dashboard", {
             </Stack>
           ))}
         </Stack></Surface></Section>
+        {db.bumps.by("bySite", x.id).length > 0 && <Section title="Bumps"><BumpList label="Bumps" bumps={db.bumps.by("bySite", x.id)} open={(id) => a.openBump({ id })} /></Section>}
         {db.obstacles.by("bySite", x.id).length > 0 && <Section title="What the site puts in the way">
           <Surface label="What the site puts in the way"><Stack>{db.obstacles.by("bySite", x.id).map((o) => <FieldRow key={o.id} label={o.title} value={`${o.times} ${o.times === 1 ? "time" : "times"}, last ${when(o.last)}`} />)}</Stack></Surface>
           <Link label="Download the dated list for all sites" href={`${now.origin}/obstacles.csv`} />
@@ -131,6 +160,7 @@ export const Dashboard = feature("dashboard", {
         {!db.sync.online && <Banner message="Offline. Showing what was loaded last" color="warning" />}
         {s.error !== "" && <Banner title="That did not work" message={s.error} color="danger" />}
         {s.tab === "Overview" && overview()}
+        {s.tab === "Bumps" && (bump ? bumpView(bump) : bumpsView())}
         {s.tab === "Sites" && (site ? siteView(site) : <SiteList sites={sites} open={(id) => a.openSite({ id })} />)}
         {s.tab === "Requests" && (request ? requestView(request) : <RequestList requests={requests} open={(id) => a.openRequest({ id })} />)}
         {s.tab === "Activity" && <EventList label="Activity" events={newest(db.events.all()).slice(0, 200)} names={name} />}

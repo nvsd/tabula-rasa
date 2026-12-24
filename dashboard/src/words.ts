@@ -20,6 +20,7 @@ type Tone = "accent" | "info" | "warning" | "danger" | "success";
 export function siteTone(state: string): Tone {
   return ({ Working: "success", "On trial": "info", Repairing: "warning", "On hold": "warning", Stopped: "danger" } as Record<string, Tone>)[state] ?? "info";
 }
+export const bumpTone = (state: string): Tone => (({ new: "warning", accepted: "success", refused: "danger" } as Record<string, Tone>)[state] ?? "info");
 export function proofTone(proof: string): Tone {
   if (proof === "Proven gone") return "success";
   if (/^Stopped|^Refused|^Still public|^Came back/.test(proof)) return "danger";

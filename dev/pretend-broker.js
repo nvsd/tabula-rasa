@@ -13,6 +13,7 @@ export async function pretendBroker(id = 'pretend', { port = 0 } = {}) {
     form: 'plain',     // plain | renamed | unlabelled | extra | terms | captcha | pick (only searches, and each record has a button)
     cards: 'result',   // class name of one search result
     answer: 'thanks',  // thanks | silent | error | state | hang | code (asks for the code it emailed, which is always 482913)
+    terms: '<a href="/terms">terms</a>', moreTerms: '',
     blocked: false, formBlocked: false, removes: true, searchDown: false, perPage: 100, showsPages: true,
   }
   const html = (body, title = 'Pretend People Search') => `<!DOCTYPE html><title>${title}</title><body style="font-family:sans-serif;max-width:40rem;margin:2rem auto"><h1>Pretend People Search</h1>${body}</body>`
@@ -25,7 +26,7 @@ ${label(n[0], 'Full name')}<br><input id="${n[0]}" name="${n[0]}" required><br>$
 ${label(n[2], 'Listing address')}<br><input id="${n[2]}" name="${n[2]}" required><br>
 ${site.form === 'extra' ? '<label for="ph">Phone number</label><br><input id="ph" name="phone" required><br>' : ''}
 ${site.form === 'captcha' ? '<div class="g-recaptcha"><input type="hidden" name="g-recaptcha-response"><button type="button" id="human" onclick="this.previousSibling.value=\'yes\'">I am a person</button></div>' : ''}
-${site.form === 'terms' ? '<label><input type="checkbox" required> I agree to the terms and to binding arbitration</label><br>' : ''}
+${site.form === 'terms' ? `<label><input type="checkbox" required> I agree to the ${site.terms} and to binding arbitration</label><br>` : ''}
 <button id="${n[3]}">Send my request</button></form>`)
   }
   const server = createServer((req, res) => {
@@ -33,6 +34,7 @@ ${site.form === 'terms' ? '<label><input type="checkbox" required> I agree to th
     const reply = (body, status = 200) => { res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' }); res.end(body) }
     site.visits++
     if (site.blocked || (site.formBlocked && url.pathname === '/optout')) return reply('<title>Just a moment...</title><body>Checking your browser</body>', 403)
+    if (url.pathname === '/terms') return reply(html(`<h1>Terms of use</h1><p>Any dispute is settled by binding arbitration. ${site.moreTerms}</p>`))
     if (url.pathname === '/search') {
       if (site.searchDown) return reply(html('<p>No results</p>'))
       const name = url.searchParams.get('name').toLowerCase()
