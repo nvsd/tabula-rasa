@@ -11,7 +11,7 @@
   "observability": { "enabled": true },
   "assets": { "directory": "dashboard/dist", "binding": "ASSETS", "run_worker_first": true },
   "browser": { "binding": "BROWSER" },
-  "d1_databases": [{ "binding": "DB", "database_name": "tabula-rasa", "database_id": "set-after-creating", "migrations_dir": "migrations" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "tabula-rasa", "database_id": "cb723a9e-0631-4ba4-a016-ff63c7a0f29c", "migrations_dir": "migrations" }],
   // Used only when SEND_EMAIL is "on". The sending domain has to be set up in Cloudflare first
   "send_email": [{ "name": "EMAIL" }],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "tabula-rasa-captures" }],
