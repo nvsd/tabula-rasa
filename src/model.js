@@ -87,8 +87,12 @@ export function makeModel({ config, db, now, ai, client = ai && throughGateway(a
   }
 }
 
-const ADVISER = 'You help the owner of a service that sends opt-out requests to people-search sites for customers who authorized it. It says openly that it is automated, and does not disguise its browser or get around checks by pretending to be a person.'
-const material = ({ name, problem, reason, wording, page, documents }) => [
+const ADVISER = 'You help the owner of a service that sends opt-out requests to people-search sites for customers who authorized it. ' +
+  'The owner has decided: the service does all the work itself, so never suggest that a customer does a step or finishes a form. It says openly that it is automated and does not disguise its browser. ' +
+  'At a CAPTCHA the request pauses with the form filled in, and an agent that the owner chooses takes over there, so a CAPTCHA alone closes no site and needs no other advice. ' +
+  'The owner alone decides which terms to accept: say what they mean and what could go wrong, then how to get the removals done. Look for the way that gets this site working, not for reasons to leave it out.'
+const material = ({ name, problem, reason, wording, page, documents, us }) => [
+  `<our_service>\n${us}\n</our_service>`,
   `Site: ${name}\nProblem: ${problem}. ${reason}`,
   wording.length && `<form_wording>\n${wording.join('\n')}\n</form_wording>`,
   page && `<page url="${page.url}">\n${page.text}\n</page>`,

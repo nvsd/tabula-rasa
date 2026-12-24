@@ -70,7 +70,7 @@ export async function study(ctx, id) {
   if (!bump || !ctx.model) return
   const page = JSON.parse(bump.page ?? 'null')
   const documents = await Promise.all(JSON.parse(bump.documents).map(async (d) => ({ url: d.url, title: d.title, text: d.file ? await ctx.files.get(d.file) : `(could not be opened: ${d.error})` })))
-  const facts = { site: bump.site, name: bump.name, problem: BUMPS[bump.kind], reason: bump.reason, wording: JSON.parse(bump.wording).map((t) => t.text), page: page && { ...page, text: await ctx.files.get(page.file) }, documents }
+  const facts = { site: bump.site, name: bump.name, problem: BUMPS[bump.kind], reason: bump.reason, wording: JSON.parse(bump.wording).map((t) => t.text), page: page && { ...page, text: await ctx.files.get(page.file) }, documents, us: await aboutUs(ctx, bump.site) }
   const everything = squash([...facts.wording, facts.page?.text, ...documents.map((d) => d.text)].join(' '))
   // Words the model puts in quotes have to be on the page
   const real = (quote) => quote && everything.includes(squash(quote)) ? quote : ''
@@ -86,6 +86,15 @@ export async function study(ctx, id) {
   const { answer, quotes } = await ctx.model.answer({ ...facts, advice: bump.advice, notes })
   const found = quotes.filter(real)
   await addNote(ctx, id, 'ai', [answer, ...found.map((q) => `“${q}”`)].join('\n\n'))
+}
+// What is true of this service today, so that the advice fits it
+async function aboutUs(ctx, site) {
+  const script = await ctx.db.one("SELECT body FROM scripts WHERE site = ? AND status = 'live'", site), email = script && JSON.parse(script.body).email
+  return [
+    await isSending(ctx.db) ? 'Removal requests are being sent.' : 'No removal request has been sent to any site yet. The service only visits the sites with made-up details, to find out what gets in the way.',
+    email ? `Instead of using the form, we can send this site a removal request by email, to ${email}.` : 'We have no email address for removal requests to this site.',
+    ctx.config.mailDomain ? `We can receive the site's emails, links and codes at ${ctx.config.mailDomain}, with one address for each request.` : 'Sending and receiving email is built, with one address for each request. It waits for the owner to choose a domain.',
+  ].join('\n')
 }
 const squash = (text) => String(text ?? '').toLowerCase().replace(/[“”"‘’'\s]+/g, ' ')
 const addNote = (ctx, bump, who, text) => ctx.db.run('INSERT INTO bump_notes (bump, who, text, at) VALUES (?, ?, ?, ?)', bump, who, text, ctx.now())

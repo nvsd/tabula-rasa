@@ -47,6 +47,7 @@ test('terms are saved with their documents, read by the model, and can be asked 
   const [bump] = await bumps(p)
   assert.equal(asked.length, 1)
   assert.match(asked[0].wording[0], /binding arbitration/)
+  assert.match(asked[0].us, /No removal request has been sent/)
   assert.match(asked[0].documents[0].text, /Any dispute is settled/)
   assert.match(await (await savedPage(p.ctx, bump.id, '0')).text(), /Any dispute/)
   let data = await rows(p.ctx, 'https://app.example')

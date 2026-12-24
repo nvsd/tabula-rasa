@@ -11,7 +11,7 @@ function model(answer) {
   const made = makeModel({ config: { model: 'anthropic/claude-opus-5.6', gateway: 'ours' }, db: { run: async (_, ...values) => saved.push(values) }, now: () => 'now', ai })
   return { made, calls, saved }
 }
-const facts = { site: 's', name: 'S', problem: 'Terms', reason: 'r', wording: [], page: null, documents: [], advice: 'a', notes: [{ who: 'you', text: 'Why?' }] }
+const facts = { site: 's', name: 'S', problem: 'Terms', reason: 'r', wording: [], page: null, documents: [], us: 'Nothing sent yet.', advice: 'a', notes: [{ who: 'you', text: 'Why?' }] }
 
 test('the model is asked through the gateway, without a key', async () => {
   const { made, calls, saved } = model(() => reply(message('{"answer":"Because.","quotes":[]}')))
@@ -19,6 +19,7 @@ test('the model is asked through the gateway, without a key', async () => {
   const [{ model: name, question, options }] = calls
   assert.deepEqual([name, options.gateway.id, options.returnRawResponse], ['anthropic/claude-opus-5.6', 'ours', true])
   assert.equal(question.model, undefined)
+  assert.match(question.messages[0].content, /Nothing sent yet/)
   assert.equal(question.output_config.format.type, 'json_schema')
   assert.equal(saved[0][4], 1)
 })
