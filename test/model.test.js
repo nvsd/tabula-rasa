@@ -7,8 +7,8 @@ const message = (text, stop_reason = 'end_turn') => ({ id: 'm', type: 'message',
 
 function model(answer) {
   const calls = [], saved = []
-  const ai = { gateway: (id) => ({ run: async (request) => { calls.push({ id, ...request }); return answer() } }) }
-  const made = makeModel({ config: { model: 'claude-opus-5-6', gateway: 'ours' }, db: { run: async (_, ...values) => saved.push(values) }, now: () => 'now', ai })
+  const ai = { run: async (model, question, options) => { calls.push({ model, question, options }); return answer() } }
+  const made = makeModel({ config: { model: 'anthropic/claude-opus-5.6', gateway: 'ours' }, db: { run: async (_, ...values) => saved.push(values) }, now: () => 'now', ai })
   return { made, calls, saved }
 }
 const facts = { site: 's', name: 'S', problem: 'Terms', reason: 'r', wording: [], page: null, documents: [], advice: 'a', notes: [{ who: 'you', text: 'Why?' }] }
@@ -16,9 +16,10 @@ const facts = { site: 's', name: 'S', problem: 'Terms', reason: 'r', wording: []
 test('the model is asked through the gateway, without a key', async () => {
   const { made, calls, saved } = model(() => reply(message('{"answer":"Because.","quotes":[]}')))
   assert.deepEqual(await made.answer(facts), { answer: 'Because.', quotes: [] })
-  const [{ id, provider, endpoint, headers, query }] = calls
-  assert.deepEqual([id, provider, endpoint, query.model, query.fallbacks], ['ours', 'anthropic', 'v1/messages', 'claude-opus-5-6', 'default'])
-  assert.deepEqual(Object.keys(headers).sort(), ['anthropic-beta', 'anthropic-version', 'content-type'])
+  const [{ model: name, question, options }] = calls
+  assert.deepEqual([name, options.gateway.id, options.returnRawResponse], ['anthropic/claude-opus-5.6', 'ours', true])
+  assert.equal(question.model, undefined)
+  assert.equal(question.output_config.format.type, 'json_schema')
   assert.equal(saved[0][4], 1)
 })
 

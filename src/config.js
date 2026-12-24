@@ -13,7 +13,7 @@ export function loadConfig(env) {
     captchaAgent: env.CAPTCHA_AGENT || 'person',     // names from src/agents.js
     repairAgent: env.REPAIR_AGENT || 'claude',
     browserAgent: env.BROWSER_AGENT || 'cloudflare',
-    model: env.MODEL || 'claude-opus-5-6',
+    model: env.MODEL || 'anthropic/claude-opus-5.6',
     gateway: env.AI_GATEWAY || 'tabula-rasa',        // the Cloudflare AI Gateway every model call goes through
     settle: Number(env.PAGE_SETTLE_MS ?? 3000),
   }
