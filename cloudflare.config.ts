@@ -1,6 +1,6 @@
 import { bindings, defineConfig, triggers } from 'cf/config'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   worker: {
     name: 'tabula-rasa',
     entrypoint: 'src/worker.js',
@@ -20,13 +20,15 @@ export default defineConfig({
       CAPTCHA_AGENT: bindings.text('person'),
       REPAIR_AGENT: bindings.text('claude'),
       BROWSER_AGENT: bindings.text('cloudflare'),
+      AI_GATEWAY: bindings.text('tabula-rasa'),
       // What it runs on. The id is also in the deploy script in package.json
       DB: bindings.d1({ name: 'tabula-rasa', id: 'cb723a9e-0631-4ba4-a016-ff63c7a0f29c' }),
       FILES: bindings.r2({ name: 'tabula-rasa-captures' }),
       WORK: bindings.queue({ name: 'tabula-rasa-work' }),
       BROWSER: bindings.browser({}),
       ASSETS: bindings.assets(),
+      ...(mode !== 'demo' && { AI: bindings.ai() }), // it has no local version, so the demo runs without it
       EMAIL: bindings.sendEmail({}), // used only when SEND_EMAIL is "on". The sending domain has to be set up in Cloudflare first
     },
   },
-})
+}))

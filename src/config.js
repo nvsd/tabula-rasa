@@ -14,7 +14,7 @@ export function loadConfig(env) {
     repairAgent: env.REPAIR_AGENT || 'claude',
     browserAgent: env.BROWSER_AGENT || 'cloudflare',
     model: env.MODEL || 'claude-opus-5-6',
-    modelKey: env.ANTHROPIC_API_KEY || null,         // without it, repairs use label matching only
+    gateway: env.AI_GATEWAY || 'tabula-rasa',        // the Cloudflare AI Gateway every model call goes through
     settle: Number(env.PAGE_SETTLE_MS ?? 3000),
   }
 }

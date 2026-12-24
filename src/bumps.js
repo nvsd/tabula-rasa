@@ -93,7 +93,7 @@ const addNote = (ctx, bump, who, text) => ctx.db.run('INSERT INTO bump_notes (bu
 export async function askAbout(ctx, id, question) {
   const text = String(question ?? '').trim()
   if (!text) throw new Error('write a question first')
-  if (!ctx.model) throw new Error('add an Anthropic key first (ANTHROPIC_API_KEY)')
+  if (!ctx.model) throw new Error('the AI help is switched off (REPAIR_AGENT)')
   if (!await ctx.db.one('SELECT 1 FROM bumps WHERE id = ?', id)) throw new Error('that bump is not here')
   const last = await ctx.db.one('SELECT who, text FROM bump_notes WHERE bump = ? ORDER BY id DESC LIMIT 1', id)
   if (last?.who === 'you' && last.text === text) return // sent twice

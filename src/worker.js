@@ -23,7 +23,7 @@ function context(env) {
   return {
     config, db, now,
     sites: env.DEMO_SITES ? JSON.parse(env.DEMO_SITES) : undefined, // only the demo sets this
-    model: pick('repair', config.repairAgent)({ config, db, now }),
+    model: pick('repair', config.repairAgent)({ config, db, now, ai: env.AI }),
     captchaAgent: pick('captcha', config.captchaAgent),
     sendEmail: env.EMAIL && ((message) => env.EMAIL.send(message)),
     files: { put: (name, text) => env.FILES.put(name, text), get: async (name) => (await env.FILES.get(name))?.text(), delete: (name) => env.FILES.delete(name) },

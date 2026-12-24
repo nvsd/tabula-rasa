@@ -5,7 +5,7 @@ import { person } from './agents/person.js'
 import { makeModel } from './model.js'
 
 export const AGENTS = {
-  // Repairs scripts. A function that takes { config, db, now } and returns { findField, readFields, writeScript }, as in
+  // Repairs scripts. A function that takes { config, db, now, ai } and returns { findField, readFields, writeScript }, as in
   // model.js, or null for label matching only. It sees made-up details, never a customer's.
   repair: { claude: makeModel, none: () => null },
 

@@ -45,7 +45,7 @@ export function BumpView({ bump: b, ai, question, points, documents, notes, deci
       {b.kind === "terms" && <Text size="sm" color="muted">Accepting covers this site and this wording, for every customer. Refusing means the form is never used, and requests go by email where that is on.</Text>}
 
       <Section title="What the AI makes of it">
-        {!ai && <Text color="muted">Add an Anthropic key to get this</Text>}
+        {!ai && <Text color="muted">The AI help is switched off</Text>}
         {b.reading && <Text color="muted">Reading it now</Text>}
         {b.summary !== "" && <Surface label="What the AI makes of it"><Stack>
           <Text>{b.summary}</Text>

@@ -91,6 +91,7 @@ Needs the Workers Paid plan.
 npx cf d1 create --name tabula-rasa          # put the id it prints in cloudflare.config.ts and package.json
 npx cf r2 buckets create --name tabula-rasa-captures
 npx cf queues create --queue-name tabula-rasa-work
+npx cf ai-gateway gateways create --id tabula-rasa
 dev/build-dashboard.sh
 npx cf d1 migrations apply <the database id>
 npx cf deploy --secrets-file secrets.json    # the first time. After that: npm run deploy
@@ -100,10 +101,11 @@ npx cf deploy --secrets-file secrets.json    # the first time. After that: npm r
 
 - `MASTER_KEY`: from `openssl rand -base64 32`
 - `ADMIN_PASSWORD`: 16 characters or more
-- `ANTHROPIC_API_KEY`: optional. Without it, repairs only match by label and bumps get no summary
 - `ALERT_WEBHOOK`: optional, a Slack or Discord webhook
 
 When `cf` has more than one sign-in, add `--profile <name>` to each command, or tie one to this folder with `cf auth activate <name>`.
+
+Claude is called through Cloudflare AI Gateway and paid from the account's gateway credits, so no Anthropic key is needed. The gateway's log keeps each question and answer: page structure with made-up details, saved terms and pages, and what you ask about a bump. Without credits, repairs only match by label and bumps get no summary.
 
 Keep a copy of `MASTER_KEY` somewhere else. Without it, nobody can read any customer's details again.
 
