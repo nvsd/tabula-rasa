@@ -1,0 +1,61 @@
+{
+  "id": "checkpeople",
+  "name": "CheckPeople",
+  "version": 2,
+  "start": "https://checkpeople.com/opt-out",
+  "hosts": [
+    "checkpeople.com"
+  ],
+  "submitDoes": "emails a link that continues the request",
+  "after": "email_link",
+  "asks": "opt_out",
+  "knownTerms": [
+    {
+      "url": "https://checkpeople.com/company/terms-of-service",
+      "arbitration": true,
+      "checked": "2026-12-24",
+      "note": "Section 17: binding arbitration, claims limited to one person, no class actions"
+    }
+  ],
+  "search": {
+    "url": "https://checkpeople.com/name/{firstName}-{lastName}/in-{state}/{city}",
+    "space": "-",
+    "card": [
+      ".person"
+    ],
+    "name": ".person__header",
+    "link": "a[href^='/name/']",
+    "next": ".tz-paginate__link",
+    "control": {
+      "firstName": "John",
+      "lastName": "Smith",
+      "city": "Austin",
+      "state": "TX"
+    }
+  },
+  "email": "support@checkpeople.com",
+  "steps": [
+    {
+      "op": "fill",
+      "find": [
+        "#requestorEmail"
+      ],
+      "means": "email",
+      "field": "email"
+    },
+    {
+      "op": "terms",
+      "find": [
+        "#acknowledge"
+      ],
+      "means": "agree to the terms of service"
+    },
+    {
+      "op": "submit",
+      "find": [
+        "button.cp-auto-optout__button"
+      ],
+      "means": "continue"
+    }
+  ]
+}

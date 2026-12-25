@@ -1,0 +1,79 @@
+{
+  "id": "thatsthem",
+  "name": "ThatsThem",
+  "version": 3,
+  "start": "https://thatsthem.com/optout",
+  "hosts": [
+    "thatsthem.com"
+  ],
+  "submitDoes": "sends the opt-out request",
+  "after": "sent",
+  "asks": "opt_out",
+  "noSearch": "The site refuses our browser",
+  "email": "info@thatsthem.com",
+  "steps": [
+    {
+      "op": "fill",
+      "find": [
+        "#name"
+      ],
+      "means": "full name",
+      "field": "fullName"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "#street"
+      ],
+      "means": "street address",
+      "field": "street"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "#city"
+      ],
+      "means": "city",
+      "field": "city"
+    },
+    {
+      "op": "choose",
+      "find": [
+        "#state"
+      ],
+      "means": "state",
+      "field": "state"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "#zip"
+      ],
+      "means": "zip code",
+      "field": "zip"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "#email"
+      ],
+      "means": "email",
+      "field": "email"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "#phone"
+      ],
+      "means": "phone",
+      "field": "phone"
+    },
+    {
+      "op": "submit",
+      "find": [
+        "form.space-y-5 button[type='submit']"
+      ],
+      "means": "submit"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "id": "peoplefinders",
+  "name": "PeopleFinders",
+  "version": 1,
+  "start": "https://www.peoplefinders.com/opt-out",
+  "hosts": [
+    "peoplefinders.com"
+  ],
+  "submitDoes": "sends the opt-out request",
+  "after": "sent",
+  "asks": "opt_out",
+  "search": {
+    "url": "https://www.peoplefinders.com/people/{firstName}-{lastName}/{state}/{city}",
+    "space": "-",
+    "card": [
+      "a.record"
+    ],
+    "name": "h4.record__title",
+    "link": "a.record",
+    "next": "a.page-link",
+    "total": "h1",
+    "most": 100,
+    "none": "could not find a result",
+    "control": {
+      "firstName": "John",
+      "lastName": "Smith",
+      "city": "Austin",
+      "state": "TX",
+      "stateName": "Texas"
+    }
+  },
+  "email": "customercare@peoplefinders.com",
+  "closed": "The removal form is behind a check that refuses our browser",
+  "steps": []
+}

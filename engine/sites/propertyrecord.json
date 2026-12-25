@@ -1,0 +1,39 @@
+{
+  "id": "propertyrecord",
+  "name": "PropertyRecord",
+  "version": 3,
+  "start": "https://dashboard.propertyrecord.com/opt-out",
+  "hosts": [
+    "propertyrecord.com"
+  ],
+  "submitDoes": "searches for matching records; the customer picks theirs next",
+  "after": "choose_record",
+  "asks": "opt_out",
+  "noSearch": "The search opens only after agreeing to terms about the Fair Credit Reporting Act",
+  "email": "support@propertyrecord.com",
+  "steps": [
+    {
+      "op": "fill",
+      "find": [
+        "#nameSearch-input"
+      ],
+      "means": "full name",
+      "field": "fullName"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "#cityStateSearch-input"
+      ],
+      "means": "city or state",
+      "field": "city"
+    },
+    {
+      "op": "submit",
+      "find": [
+        "#backgroundCheckForm button[type='submit']"
+      ],
+      "means": "search"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "id": "idcrawl",
+  "name": "IDCrawl",
+  "version": 3,
+  "start": "https://www.idcrawl.com/remove-my-information",
+  "hosts": [
+    "idcrawl.com"
+  ],
+  "submitDoes": "emails a link that completes the request",
+  "after": "email_link",
+  "asks": "opt_out",
+  "noSearch": "The site refuses our browser",
+  "email": "support@idcrawl.com",
+  "steps": [
+    {
+      "op": "fill",
+      "find": [
+        "form[action='/remove-my-information'] input[name='url']"
+      ],
+      "means": "idcrawl page url",
+      "field": "listingUrl"
+    },
+    {
+      "op": "fill",
+      "find": [
+        "form[action='/remove-my-information'] input[name='email']"
+      ],
+      "means": "email address",
+      "field": "email"
+    },
+    {
+      "op": "submit",
+      "find": [
+        "form[action='/remove-my-information'] button[type='submit']"
+      ],
+      "means": "submit"
+    }
+  ]
+}

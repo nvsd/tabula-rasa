@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "target": "esnext", "module": "esnext", "moduleResolution": "bundler", "lib": ["esnext"], "types": [],
+    "jsx": "react-jsx", "jsxImportSource": "doomed", "strict": true, "noUncheckedIndexedAccess": true, "skipLibCheck": true, "noEmit": true
+  },
+  "include": ["src", "*.ts"]
+}

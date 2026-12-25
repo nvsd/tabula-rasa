@@ -1,0 +1,68 @@
+{
+  "id": "gladiknow",
+  "name": "Glad I Know",
+  "version": 2,
+  "start": "https://gladiknow.com/opt-out",
+  "hosts": [
+    "gladiknow.com"
+  ],
+  "submitDoes": "searches for matching records, each with its own remove button",
+  "after": "choose_record",
+  "asks": "opt_out",
+  "search": {
+    "card": [
+      ".optout-record-item"
+    ],
+    "name": ".optout-record-name",
+    "button": ".optout-record-remove-btn",
+    "most": 100,
+    "none": "No data was found",
+    "control": {
+      "firstName": "John",
+      "lastName": "Smith",
+      "city": "Austin",
+      "state": "TX"
+    }
+  },
+  "steps": [
+    {
+      "op": "fill",
+      "find": [
+        ".optout-form #firstName"
+      ],
+      "means": "first name",
+      "field": "firstName"
+    },
+    {
+      "op": "fill",
+      "find": [
+        ".optout-form #lastName"
+      ],
+      "means": "last name",
+      "field": "lastName"
+    },
+    {
+      "op": "fill",
+      "find": [
+        ".optout-form #city"
+      ],
+      "means": "city",
+      "field": "city"
+    },
+    {
+      "op": "choose",
+      "find": [
+        ".optout-form #state"
+      ],
+      "means": "state",
+      "field": "state"
+    },
+    {
+      "op": "submit",
+      "find": [
+        ".optout-form button[type='submit']"
+      ],
+      "means": "search"
+    }
+  ]
+}

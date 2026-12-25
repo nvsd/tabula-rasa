@@ -1,0 +1,33 @@
+{
+  "id": "usapeoplesearch",
+  "name": "USA People Search",
+  "version": 1,
+  "start": "https://www.usa-people-search.com/removal",
+  "hosts": [
+    "usa-people-search.com"
+  ],
+  "submitDoes": "sends the opt-out request",
+  "after": "sent",
+  "asks": "opt_out",
+  "search": {
+    "url": "https://www.usa-people-search.com/name/{firstName}-{lastName}/{city}-{state}",
+    "space": "-",
+    "card": [
+      ".people-list .card"
+    ],
+    "name": "h3.card-title",
+    "link": "a.link-to-details",
+    "next": "a.page-link",
+    "total": "h1",
+    "control": {
+      "firstName": "John",
+      "lastName": "Smith",
+      "city": "Austin",
+      "state": "TX",
+      "stateName": "Texas"
+    }
+  },
+  "email": "support@usa-people-search.com",
+  "closed": "The removal form is behind a check that refuses our browser",
+  "steps": []
+}
